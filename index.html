@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#20304f">
+<title>ブロックジャンプ（試作）</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><rect width='8' height='8' fill='%23f2b71f'/><rect x='1' y='3' width='6' height='4' fill='%23f3c9a0'/><rect x='2' y='4' width='1' height='2' fill='%2320304f'/><rect x='5' y='4' width='1' height='2' fill='%2320304f'/></svg>">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./lib/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud" hidden>
+  <div class="stat"><span id="hearts" aria-label="ハート"></span></div>
+  <div class="stat"><i class="ic star"></i><b id="gems">0</b></div>
+  <div class="stat" id="stock"><i class="ic crate"></i><b id="blocks">3</b></div>
+  <div class="stat time"><b id="time">0</b>秒</div>
+  <button id="menu" aria-label="メニュー"><i></i><i></i></button>
+</div>
+<p id="tip" hidden></p>
+<div id="pad" hidden>
+  <div class="side"><button data-k="left" aria-label="左"><svg viewBox="0 0 8 8"><path d="M5 1h1v6H5V6H4V5H3V4H2V4h1V3h1V2h1z"/></svg></button><button data-k="right" aria-label="右"><svg viewBox="0 0 8 8"><path d="M3 1H2v6h1V6h1V5h1V4h1V4H5V3H4V2H3z"/></svg></button></div>
+  <div class="acts"><button data-k="brk" class="brk">こわす</button><button data-k="put" class="put">おく</button><button data-k="jump" class="jump">ジャンプ</button></div>
+</div>
+<div id="card"></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

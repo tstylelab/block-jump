@@ -1,0 +1,56 @@
+import { Game, DT } from './core.js';
+import { build } from './stage.js';
+import { View } from './view.js';
+import { sound } from './sound.js';
+const $ = s => document.querySelector(s), view = new View($('#view')), { sects } = build(), W = window.BLOCK = { view, sound, mode: 'title', fps: 0 };
+const touch = matchMedia('(pointer: coarse)').matches, held = { left: 0, right: 0, jump: 0, brk: 0, put: 0 }, tap = {};
+const TIPS = [[0, touch ? '◀ ▶ で歩いて、「ジャンプ」でとぶ' : '← → で歩く。スペースでジャンプ'], [1, '星入りブロックは、下から頭でたたこう。むらさきのモコは、ふめる'], [2, `とびこえられない土は「こわす」${touch ? '' : '（X）'}。ブロックがたまるよ`], [4, `広い穴は「おく」${touch ? '' : '（C）'}で橋を作ろう。おしたまま歩くと早い`], [6, '石はこわせない。とんでいる時に「おく」と、足の下に足場ができる'], [7, 'とげとげのモコは、ふめない。とびこえるか、ブロックで止めよう'], [8, 'ブロックが足りない時は、土をほって集めよう']];
+let last = 0, acc = 0, tipOff = 0, frames = 0, fT = 0; const seen = new Set();
+
+function start() { W.g = new Game(); view.setup(W.g); seen.clear(); tipOff = 0; show('play'); }
+function show(mode) {
+  W.mode = mode; const play = mode === 'play'; $('#hud').hidden = mode === 'title'; $('#pad').hidden = !play || !touch; if (!play) { $('#tip').hidden = true; tipOff = 0; for (const k in held) held[k] = 0; document.querySelectorAll('#pad .on').forEach(b => b.classList.remove('on')); }
+  const g = W.g, best = Number(localStorage.getItem('blockjump-best')) || 0, btn = (id, t, m) => `<button data-do="${id}"${m ? ' class="main"' : ''}>${t}</button>`;
+  $('#card').innerHTML = mode === 'title' ? `<div class="box"><h1>ブロックジャンプ</h1><p>ブロックをこわして集めて、置いて道を作ろう。鐘までたどりつけばゴール。</p>${best ? `<p>いちばん早い記録：${best.toFixed(1)}秒</p>` : ''}${btn('start', 'はじめる', 1)}</div>`
+    : mode === 'pause' ? `<div class="box"><h1>ひとやすみ</h1>${btn('back', 'つづける', 1)}${btn('retry', g.checked ? '中間からやり直す' : 'やり直す')}${btn('start', 'はじめから')}${btn('mute', sound.on ? '音を消す' : '音を出す')}</div>`
+      : mode === 'end' ? `<div class="box"><h1>ゴール！</h1>${W.fresh ? '<p>いちばん早い記録が出た！</p>' : ''}<dl><dt>時間</dt><dd>${g.time.toFixed(1)}秒</dd><dt>星</dt><dd>${g.got} / ${g.total}</dd><dt>ミス</dt><dd>${g.miss}回</dd></dl>${btn('start', 'もう一度', 1)}</div>` : '';
+  if (!touch) $('#card button.main')?.focus();
+}
+$('#card').addEventListener('click', e => { const d = e.target.closest('[data-do]')?.dataset.do; if (!d) return; sound.wake(); if (d === 'start') start(); else if (d === 'back') show('play'); else if (d === 'retry') { W.g.retry(); show('play'); } else if (d === 'mute') { sound.toggle(); show('pause'); } });
+$('#menu').addEventListener('click', () => { if (W.mode === 'play') show('pause'); else if (W.mode === 'pause') show('play'); });
+
+const KEY = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'jump', KeyW: 'jump', Space: 'jump', KeyZ: 'jump', KeyX: 'brk', KeyJ: 'brk', KeyC: 'put', KeyK: 'put' };
+addEventListener('keydown', e => { if (e.code === 'Escape' && !e.repeat) $('#menu').click(); const k = KEY[e.code]; if (!k || W.mode !== 'play') return; e.preventDefault(); sound.wake(); if (!e.repeat) { held[k]++; tap[k] = 1; } });
+addEventListener('keyup', e => { const k = KEY[e.code]; if (k) held[k] = 0; });
+addEventListener('blur', () => { for (const k in held) held[k] = 0; if (W.mode === 'play') show('pause'); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && W.mode === 'play') show('pause'); });
+// 指をすべらせて、左右やボタンを切りかえられる
+const fingers = new Map(), under = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('#pad [data-k]')?.dataset.k;
+const paint = () => { for (const k in held) held[k] = 0; for (const k of fingers.values()) if (k) held[k] = 1; document.querySelectorAll('#pad button').forEach(b => b.classList.toggle('on', !!held[b.dataset.k])); };
+$('#pad').addEventListener('pointerdown', e => { const k = under(e); if (!k) return; e.preventDefault(); if (e.target.hasPointerCapture?.(e.pointerId)) e.target.releasePointerCapture(e.pointerId); sound.wake(); fingers.set(e.pointerId, k); tap[k] = 1; paint(); });
+addEventListener('pointermove', e => { if (!fingers.has(e.pointerId)) return; const k = under(e); if (k && k !== fingers.get(e.pointerId)) { fingers.set(e.pointerId, k); tap[k] = 1; paint(); } });
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (fingers.delete(e.pointerId)) paint(); });
+addEventListener('contextmenu', e => e.preventDefault());
+
+const text = (s, v) => { const e = $(s); if (e.textContent !== v) e.textContent = v; };
+function hud(g) {
+  const p = g.p, h = `${p.hp}`; if ($('#hearts').dataset.v !== h) { $('#hearts').dataset.v = h; $('#hearts').innerHTML = [1, 2, 3].map(i => `<i class="${i > p.hp ? 'off' : ''}"></i>`).join(''); }
+  text('#gems', `${g.got}`); text('#blocks', `${p.blocks}`); text('#time', `${Math.floor(g.time)}`); $('#stock').classList.toggle('none', !p.blocks);
+  for (const [i, t] of TIPS) if (!seen.has(i) && p.x >= sects[i] + (i ? 0 : -1) && p.x < sects[i] + 14) { seen.add(i); text('#tip', t); $('#tip').hidden = false; tipOff = g.time + 6; }
+  if (tipOff && g.time > tipOff) { $('#tip').hidden = true; tipOff = 0; }
+}
+W.tick = (dt, input) => { // input は、動作確認で自動そうじゅうする時だけ使う
+  const g = W.g;
+  if (W.mode === 'play' || (W.mode === 'end' && g.done)) {
+    acc = Math.min(acc + dt, 0.1);
+    while (acc >= DT) {
+      acc -= DT; g.prev = { x: g.p.x, y: g.p.y }; const i = {}; for (const k in held) { i[k] = held[k] > 0 || !!tap[k]; tap[k] = 0; } g.step(input ? input(g) : i);
+      for (const e of g.ev.splice(0)) { view.event(e); sound.play(e); if (e.t === 'retry') g.prev = null; if (e.t === 'no' && e.empty) { text('#tip', 'ブロックがない。土や木ばこをこわして集めよう'); $('#tip').hidden = false; tipOff = g.time + 3; } if (e.t === 'check') { text('#tip', '中間に着いた。次からは、ここからやり直せるよ'); $('#tip').hidden = false; tipOff = g.time + 4; } }
+      if (W.mode === 'play' && g.done && g.after > 1.6) { const b = Number(localStorage.getItem('blockjump-best')) || 0; W.fresh = !b || g.time < b; if (W.fresh) localStorage.setItem('blockjump-best', g.time); show('end'); }
+    }
+    hud(g);
+  }
+  view.draw(W.mode === 'play' ? acc / DT : 1, dt, W.mode === 'play' && !g.done);
+};
+function loop(t) { const dt = Math.min(0.1, (t - last) / 1000 || 0); last = t; frames++; if (t - fT > 1000) { W.fps = Math.round(frames * 1000 / (t - fT)); frames = 0; fT = t; } W.tick(dt, W.auto); requestAnimationFrame(loop); }
+W.g = new Game(); view.setup(W.g); show('title'); requestAnimationFrame(loop);
