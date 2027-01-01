@@ -1,6 +1,6 @@
 // 自動で遊ぶロボット。ルールやコースを変えたら、ゴールまで行けるかを確かめる： node _tools/check.mjs
 import { Game, DT, PW, PH } from '../js/core.js';
-import { build, H } from '../js/stage.js';
+import { COURSES } from '../js/stage.js';
 function bot(g) {
   const s = { brk: 0, need: 0 };
   return () => {
@@ -13,8 +13,10 @@ function bot(g) {
     if (s.need) { if (p.blocks >= s.need) s.need = 0; else return { left: true, brk: p.x < s.far && flip('brk'), jump: p.x < s.far && p.ground && Math.abs(p.vx) < 0.1 && !g.old?.jump }; } // 足りなければ、足もとの土をほって集める
     const isle = x => [1, 2, 3, 4].some(d => g.solid(x, f - d));
     if (!p.ground && p.vy < 5 && !s.pillar && isle(n) && gapAt(n + 1) && !isle(n + 1)) return { left: p.vx > 1, jump: true }; // 小さな足場に、止まっておりる
+    if (g.fuse.length) { const d = p.x - g.fuse[0].x - 0.5; return Math.abs(d) < 4 ? { left: true } : {}; } // ばくだんから、はなれる
     if (!p.ground) { i.jump = true; if (s.pillar) { i.right = false; i.put = p.vy < 3 ? true : false; if (p.vy < 0 && !i.put) i.put = true; } else if (hi && g.soft(n, f)) i.brk = flip('brk'); return i; }
     s.pillar = false;
+    if (g.get(n, f) === 'X') { i.brk = flip('brk'); return i; }
     if (hi > 3) { if (g.soft(n, f)) i.brk = flip('brk'); else { i.right = false; if (p.blocks) { s.pillar = true; i.jump = !g.old?.jump; } } return i; }
     if (hi) { i.jump = !g.old?.jump; return i; }
     if (gap > 4 || s.bridge && (gap || gapAt(n + 1))) { s.bridge = true; if (p.blocks < gap) { s.need = gap + 1; s.far = p.x - 9; i.stuck = true; } i.put = true; if (c + 0.5 < p.x - 0.2 && gapAt(c + 1) && !g.solid(c + 1, f - 1)) i.right = false; return i; }
@@ -24,14 +26,14 @@ function bot(g) {
   };
 }
 const inside = g => !g.p.dead && g.hit(g.p.x, g.p.y + 0.002, PW - 0.01, PH - 0.02);
-{
-  const g = new Game(), b = bot(g); let k = 0, bad = 0, sn = 0; const log = [];
+for (const [no, C] of COURSES.entries()) {
+  const g = new Game(C.parts), b = bot(g); let k = 0, bad = 0, sn = 0; const log = [];
   for (; k < 60 * 240 && !g.done; k++) { const i = b(); if (i.stuck) sn++; g.step(i); if (inside(g)) bad++; for (const e of g.ev.splice(0)) if (['dead', 'hurt', 'check', 'goal', 'retry'].includes(e.t)) log.push(`${(k * DT).toFixed(1)}s x=${g.p.x.toFixed(1)} ${e.t}`); }
-  console.log(g.done ? 'ゴールできた' : `ゴールできない x=${g.p.x.toFixed(1)} y=${g.p.y.toFixed(1)}`, `${(k * DT).toFixed(1)}秒 ミス${g.miss} 星${g.got}/${g.total} のこりブロック${g.p.blocks} うまり${bad} 足りない${sn}`); console.log(log.join('\n')); if (!g.done) process.exitCode = 1;
+  console.log(`${no + 1} ${C.name}：`, g.done ? 'ゴールできた' : `ゴールできない x=${g.p.x.toFixed(1)} y=${g.p.y.toFixed(1)}`, `${(k * DT).toFixed(1)}秒 ミス${g.miss} 星${g.got}/${g.total} のこりブロック${g.p.blocks} うまり${bad} 足りない${sn}`); console.log(log.join('\n')); if (!g.done) process.exitCode = 1;
 }
 { // でたらめに動かしても、かべにうまらないか
   let seed = 7, bad = 0, n = 0, far = 0; const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let r = 0; r < 40; r++) { const g = new Game(); let i = {}; if (r % 2) { g.checked = true; g.p.x = g.check.x; g.keep(); g.retry(); }
+  for (let r = 0; r < 42; r++) { const g = new Game(COURSES[r % 3].parts); let i = {}; if (r % 2) { g.checked = true; g.p.x = g.check.x; g.keep(); g.retry(); }
     for (let k = 0; k < 3600; k++) { if (k % 7 === 0) i = { right: R() < 0.6, left: R() < 0.25, jump: R() < 0.5, brk: R() < 0.3, put: R() < 0.3 }; g.step(i); g.ev.length = 0; n++; if (inside(g)) bad++; if (!Number.isFinite(g.p.x + g.p.y)) throw new Error('こわれた'); } far = Math.max(far, g.p.x); }
-  console.log(`でたらめ ${n}コマ：うまり${bad} 一番先${far.toFixed(0)}/${new Game().W}`); if (bad) process.exitCode = 1;
+  console.log(`でたらめ ${n}コマ：うまり${bad}`); if (bad) process.exitCode = 1;
 }

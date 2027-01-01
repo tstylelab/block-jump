@@ -25,6 +25,11 @@ export const sound = {
       case 'put': return this.tone(190, 130, 0.08, 0.4), this.thud(900, 0.05, 0.4);
       case 'gem': return this.tone(988, 988, 0.1, 0.16, 'sine'), this.tone(1480, 1480, 0.28, 0.16, 'sine', 0.07);
       case 'stomp': return this.tone(420, 120, 0.16, 0.3), this.thud(700, 0.08, 0.5);
+      case 'spring': return this.tone(220, 900, 0.24, 0.24);
+      case 'heart': return [660, 880, 1100].forEach((f, k) => this.tone(f, f, 0.14, 0.15, 'sine', k * 0.07));
+      case 'fuse': return this.tone(900, 900, 0.07, 0.14, 'square'), this.tone(900, 900, 0.07, 0.14, 'square', 0.35), this.tone(1100, 1100, 0.07, 0.14, 'square', 0.7);
+      case 'boom': return this.thud(500, 0.5, 1.4), this.tone(140, 40, 0.4, 0.5);
+      case 'crumble': return this.thud(1400, 0.2, 0.5);
       case 'swing': return this.thud(3000, 0.05, 0.12);
       case 'bump': return this.thud(420, 0.08, 0.6);
       case 'land': return this.thud(380, 0.05, 0.35);

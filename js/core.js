@@ -2,15 +2,17 @@
 import { H, build } from './stage.js';
 export const DT = 1 / 60, PW = 0.35, PH = 0.9, MAXB = 20;
 const RUN = 6.4, ACC = 48, AIR = 34, JUMP = 13.6, GUP = 28, GDOWN = 44, VMAX = 19;
-const SOFT = new Set(['#', 'B', 'G']), SOLID = new Set(['#', 'B', 'G', 'S']);
+const SOFT = new Set(['#', 'B', 'G', 'X']), SOLID = new Set(['#', 'B', 'G', 'S', 'J', 'F', 'X', 'K']), BLAST = 2.3, SPRING = 19.5;
 
 export class Game {
   constructor(parts) {
     const { rows } = build(parts);
-    this.W = rows[0].length; this.grid = []; this.foes = []; this.gems = new Set(); this.start = { x: 2, y: 3 }; this.ver = 1;
+    this.W = rows[0].length; this.grid = []; this.foes = []; this.gems = new Set(); this.hearts = new Set(); this.fall = []; this.fuse = []; this.start = { x: 2, y: 3 }; this.ver = 1;
     for (let y = 0; y < H; y++) for (let x = 0; x < this.W; x++) {
       let c = rows[y][x];
       if (c === 'w' || c === 't') this.foes.push({ kind: c, x: x + 0.5, y, vx: -1.7, vy: 0, dead: 0 });
+      else if (c === 'f') this.foes.push({ kind: c, x: x + 0.5, y, vx: -1.5, vy: 0, dead: 0, hx: x + 0.5, hy: y, t: x });
+      else if (c === '+') this.hearts.add(y * this.W + x);
       else if (c === 'o') this.gems.add(y * this.W + x);
       else if (c === 'P') this.start = { x: x + 0.5, y };
       else if (c === 'C') this.check = { x: x + 0.5, y };
@@ -25,11 +27,12 @@ export class Game {
   /** やり直す所の街なみを、まるごとおぼえる */
   keep() {
     const at = this.checked ? this.check : this.start;
-    this.snap = JSON.stringify({ grid: this.grid.join(''), foes: this.foes, gems: [...this.gems], got: this.got, at, blocks: Math.max(3, this.p.blocks) });
+    const grid = [...this.grid]; for (const f of this.fall) grid[f.y * this.W + f.x] = 'F'; // くずれた床は、やり直すと元どおり
+    this.snap = JSON.stringify({ hearts: [...this.hearts], grid: grid.join(''), foes: this.foes, gems: [...this.gems], got: this.got, at, blocks: Math.max(3, this.p.blocks) });
   }
   retry() {
     const s = JSON.parse(this.snap);
-    this.grid = [...s.grid]; this.foes = s.foes; this.gems = new Set(s.gems); this.got = s.got; this.ver++;
+    this.grid = [...s.grid]; this.foes = s.foes; this.gems = new Set(s.gems); this.hearts = new Set(s.hearts); this.fall = []; this.fuse = []; this.got = s.got; this.ver++;
     Object.assign(this.p, { x: s.at.x, y: s.at.y, vx: 0, vy: 0, face: 1, ground: true, hp: 3, safe: 1.2, blocks: s.blocks, dead: 0, buf: 0 });
     this.ev.push({ t: 'retry' });
   }
@@ -64,13 +67,36 @@ export class Game {
     return { x, y: f, near };
   }
   smash(x, y) {
-    const c = this.get(x, y); this.set(x, y, '.');
+    const c = this.get(x, y);
+    if (c === 'X') { if (!this.fuse.some(f => f.x === x && f.y === y)) { this.fuse.push({ x, y, t: 1 }); this.ev.push({ t: 'fuse', x, y }); } return; }
+    this.set(x, y, '.');
     if (c === 'G') { this.got++; this.ev.push({ t: 'gem', x, y }); } else this.p.blocks = Math.min(MAXB, this.p.blocks + 1);
     this.ev.push({ t: 'break', x, y, c });
   }
+  /** ばくだん：まわりをまるくこわす。ひび石もこわれる */
+  boom(x, y) {
+    this.set(x, y, '.'); this.ev.push({ t: 'boom', x, y });
+    for (let j = y - 2; j <= y + 2; j++) for (let i = x - 2; i <= x + 2; i++) {
+      if (Math.hypot(i - x, j - y) > BLAST) continue; const c = this.get(i, j);
+      if (c === 'X') { if (!this.fuse.some(f => f.x === i && f.y === j)) this.fuse.push({ x: i, y: j, t: 0.12 }); }
+      else if (c === 'G') this.smash(i, j); else if (c === 'K' || c === 'B' || c === '#') this.set(i, j, '.');
+    }
+    for (const f of this.foes) if (!f.dead && Math.hypot(f.x - x - 0.5, f.y + 0.4 - y - 0.5) < 2.6) { f.dead = DT; this.ev.push({ t: 'foe', x: f.x, y: f.y }); }
+    if (Math.hypot(this.p.x - x - 0.5, this.p.y + 0.45 - y - 0.5) < 2.1) this.hurt();
+  }
+  timers() {
+    const p = this.p;
+    for (const f of this.fuse) if ((f.t -= DT) <= 0) this.boom(f.x, f.y);
+    this.fuse = this.fuse.filter(f => f.t > 0);
+    for (const f of this.fall) {
+      const o = f.t; f.t += DT; if (o < 0.5 && f.t >= 0.5) { this.set(f.x, f.y, '.'); this.ev.push({ t: 'crumble', x: f.x, y: f.y }); }
+      if (f.t > 3.5 && this.get(f.x, f.y) === '.' && (Math.abs(p.x - f.x - 0.5) > 1 || p.y > f.y + 1 || p.y + PH < f.y)) { this.set(f.x, f.y, 'F'); f.t = -1; }
+    }
+    this.fall = this.fall.filter(f => f.t >= 0 && !(f.t > 3.5 && this.get(f.x, f.y) !== '.')); // 上にブロックを置かれたら、もどらない
+  }
   hurt(all) {
     const p = this.p; if (p.dead || (!all && p.safe > 0)) return;
-    p.hp -= all ? p.hp : 1; p.safe = 1.4;
+    p.hp -= all ? p.hp : 1; p.safe = 1.4; p.boost = false;
     if (p.hp <= 0) { p.dead = 0.9; p.vy = all ? 0 : 9; this.miss++; this.ev.push({ t: 'dead' }); } else { p.vy = 7; p.ground = false; this.ev.push({ t: 'hurt' }); }
   }
   /** i = { left, right, jump, brk, put }（おしている間 true） */
@@ -78,6 +104,7 @@ export class Game {
     const p = this.p, o = this.old || {}; this.old = { ...i };
     if (this.done) { this.after = (this.after || 0) + DT; i = {}; } else this.time += DT;
     if (p.dead) { p.dead -= DT; p.vy = Math.max(-VMAX, p.vy - GUP * DT); p.y += p.vy * DT; if (p.dead <= 0) this.retry(); return; }
+    this.timers(); if (p.dead) return;
     p.safe = Math.max(0, p.safe - DT); p.act = Math.max(0, p.act - DT); p.bCool -= DT; p.pCool -= DT;
     const dir = (i.right ? 1 : 0) - (i.left ? 1 : 0); if (dir) p.face = dir;
     const want = dir * RUN, a = (p.ground ? ACC : AIR) * DT; p.vx += Math.max(-a, Math.min(a, want - p.vx));
@@ -97,7 +124,7 @@ export class Game {
     // ジャンプ：早めにおしても、がけから少しはみ出しても、とべる
     p.buf = i.jump && !o.jump ? 0.13 : p.buf - DT; p.coyote = p.ground ? 0.09 : p.coyote - DT;
     if (p.buf > 0 && p.coyote > 0) { p.vy = JUMP; p.ground = false; p.buf = p.coyote = 0; this.ev.push({ t: 'jump' }); }
-    p.vy = Math.max(-VMAX, p.vy - (p.vy > 0 && i.jump ? GUP : p.vy > 0 ? 62 : GDOWN) * DT);
+    p.vy = Math.max(-VMAX, p.vy - (p.vy > 0 && (i.jump || p.boost) ? GUP : p.vy > 0 ? 62 : GDOWN) * DT);
 
     let nx = Math.max(PW, Math.min(this.W - PW, p.x + p.vx * DT));
     if (this.hit(nx, p.y)) { nx = p.vx > 0 ? Math.floor(nx + PW) - PW : Math.floor(nx - PW) + 1 + PW; if (this.hit(nx, p.y)) nx = p.x; p.vx = 0; }
@@ -111,12 +138,18 @@ export class Game {
         if (l !== undefined && this.soft(l, j) && this.get(l, j) !== '#') this.smash(l, j); else this.ev.push({ t: 'bump' });
       }
     }
-    p.y = ny;
+    p.y = ny; if (p.vy <= 0) p.boost = false;
+    if (p.ground) {
+      const j = Math.floor(p.y + 0.01) - 1;
+      for (const x of new Set([Math.floor(p.x - PW + 0.02), Math.floor(p.x + PW - 0.02)])) if (this.get(x, j) === 'F' && !this.fall.some(f => f.x === x && f.y === j)) { this.fall.push({ x, y: j, t: 0 }); this.ev.push({ t: 'crack', x, y: j }); }
+      if (this.get(Math.floor(p.x), j) === 'J') { p.vy = SPRING; p.ground = false; p.boost = true; p.coyote = p.buf = 0; this.ev.push({ t: 'spring', x: Math.floor(p.x), y: j }); }
+    }
     if (p.y < -2) return this.hurt(true);
 
     for (let y = Math.floor(p.y); y <= Math.floor(p.y + PH); y++) for (let x = Math.floor(p.x - PW); x <= Math.floor(p.x + PW); x++) {
       const k = y * this.W + x;
       if (this.gems.delete(k)) { this.got++; this.ev.push({ t: 'gem', x, y }); }
+      if (this.hearts.delete(k)) { p.hp = Math.min(3, p.hp + 1); this.ev.push({ t: 'heart', x, y }); }
       if (this.get(x, y) === '^' && p.y < y + 0.45 && Math.abs(p.x - x - 0.5) < 0.6) this.hurt();
     }
     this.walkers(oy);
@@ -128,6 +161,7 @@ export class Game {
     for (const f of this.foes) {
       if (f.dead) { f.dead += DT; continue; }
       if (Math.abs(f.x - p.x) > 17) continue;
+      if (f.kind === 'f') { f.t += DT; if (Math.abs(f.x - f.hx) > 2.5) f.vx = Math.abs(f.vx) * Math.sign(f.hx - f.x); f.x += f.vx * DT; f.y = f.hy + Math.sin(f.t * 2.2) * 0.7; this.touch(f, oy); continue; }
       f.vy = Math.max(-VMAX, f.vy - GUP * DT);
       let nx = f.x + f.vx * DT;
       const lead = Math.floor(nx + Math.sign(f.vx) * W2), edge = f.on && !this.solid(lead, Math.floor(f.y + 0.01) - 1);
@@ -135,10 +169,14 @@ export class Game {
       f.x = nx; let ny = f.y + f.vy * DT; f.on = false;
       if (this.hit(f.x, ny, W2, H2)) { ny = f.vy <= 0 ? Math.floor(ny + 1e-6) + 1 : f.y; f.on = f.vy <= 0; f.vy = 0; }
       f.y = ny; if (f.y < -3) { f.dead = 9; continue; }
-      if (p.dead || this.done || Math.abs(f.x - p.x) > W2 + PW - 0.06 || p.y > f.y + H2 || p.y + PH < f.y) continue;
-      if (f.kind === 'w' && p.vy < 0 && oy > f.y + 0.35) { f.dead = DT; p.vy = this.old.jump ? 12 : 8; p.ground = false; this.ev.push({ t: 'stomp', x: f.x, y: f.y }); }
-      else this.hurt();
+      this.touch(f, oy);
     }
     this.foes = this.foes.filter(f => f.dead < 0.5);
+  }
+  touch(f, oy) {
+    const p = this.p;
+    if (p.dead || this.done || Math.abs(f.x - p.x) > 0.38 + PW - 0.06 || p.y > f.y + 0.75 || p.y + PH < f.y) return;
+    if (f.kind !== 't' && p.vy < 0 && oy > f.y + 0.35) { f.dead = DT; p.vy = this.old.jump ? (f.kind === 'f' ? 14.5 : 12) : 8; p.ground = false; p.boost = false; this.ev.push({ t: 'stomp', x: f.x, y: f.y }); }
+    else this.hurt();
   }
 }
