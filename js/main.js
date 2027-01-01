@@ -2,21 +2,22 @@ import { Game, DT } from './core.js';
 import { build } from './stage.js';
 import { View } from './view.js';
 import { sound } from './sound.js';
+import { VERSION } from './version.js';
 const $ = s => document.querySelector(s), view = new View($('#view')), { sects } = build(), W = window.BLOCK = { view, sound, mode: 'title', fps: 0 };
 const touch = matchMedia('(pointer: coarse)').matches, held = { left: 0, right: 0, jump: 0, brk: 0, put: 0 }, tap = {};
 const TIPS = [[0, touch ? '◀ ▶ で歩いて、「ジャンプ」でとぶ' : '← → で歩く。スペースでジャンプ'], [1, '星入りブロックは、下から頭でたたこう。むらさきのモコは、ふめる'], [2, `とびこえられない土は「こわす」${touch ? '' : '（X）'}。ブロックがたまるよ`], [4, `広い穴は「おく」${touch ? '' : '（C）'}で橋を作ろう。おしたまま歩くと早い`], [6, '石はこわせない。とんでいる時に「おく」と、足の下に足場ができる'], [7, 'とげとげのモコは、ふめない。とびこえるか、ブロックで止めよう'], [8, 'ブロックが足りない時は、土をほって集めよう']];
-let last = 0, acc = 0, tipOff = 0, frames = 0, fT = 0; const seen = new Set();
+let reg = null, last = 0, acc = 0, tipOff = 0, frames = 0, fT = 0; const seen = new Set();
 
 function start() { W.g = new Game(); view.setup(W.g); seen.clear(); tipOff = 0; show('play'); }
 function show(mode) {
   W.mode = mode; const play = mode === 'play'; $('#hud').hidden = mode === 'title'; $('#pad').hidden = !play || !touch; if (!play) { $('#tip').hidden = true; tipOff = 0; for (const k in held) held[k] = 0; document.querySelectorAll('#pad .on').forEach(b => b.classList.remove('on')); }
   const g = W.g, best = Number(localStorage.getItem('blockjump-best')) || 0, btn = (id, t, m) => `<button data-do="${id}"${m ? ' class="main"' : ''}>${t}</button>`;
-  $('#card').innerHTML = mode === 'title' ? `<div class="box"><h1>ブロックジャンプ</h1><p>ブロックをこわして集めて、置いて道を作ろう。鐘までたどりつけばゴール。</p>${best ? `<p>いちばん早い記録：${best.toFixed(1)}秒</p>` : ''}${btn('start', 'はじめる', 1)}</div>`
-    : mode === 'pause' ? `<div class="box"><h1>ひとやすみ</h1>${btn('back', 'つづける', 1)}${btn('retry', g.checked ? '中間からやり直す' : 'やり直す')}${btn('start', 'はじめから')}${btn('mute', sound.on ? '音を消す' : '音を出す')}</div>`
-      : mode === 'end' ? `<div class="box"><h1>ゴール！</h1>${W.fresh ? '<p>いちばん早い記録が出た！</p>' : ''}<dl><dt>時間</dt><dd>${g.time.toFixed(1)}秒</dd><dt>星</dt><dd>${g.got} / ${g.total}</dd><dt>ミス</dt><dd>${g.miss}回</dd></dl>${btn('start', 'もう一度', 1)}</div>` : '';
+  $('#card').innerHTML = mode === 'title' ? `<div class="box"><h1>ブロックジャンプ</h1><p>ブロックをこわして集めて、置いて道を作ろう。鐘までたどりつけばゴール。</p>${best ? `<p>いちばん早い記録：${best.toFixed(1)}秒</p>` : ''}${W.newer ? btn('renew', '新しい版にする', 1) : ''}${btn('start', 'はじめる', !W.newer)}${W.install ? btn('install', 'ホーム画面にアプリとして入れる') : ''}<p class="ver">版：${VERSION}</p></div>`
+    : mode === 'pause' ? `<div class="box"><h1>ひとやすみ</h1>${btn('back', 'つづける', 1)}${btn('retry', g.checked ? '中間からやり直す' : 'やり直す')}${btn('start', 'はじめから')}${btn('mute', sound.on ? '音を消す' : '音を出す')}${btn('title', 'タイトルへもどる')}</div>`
+      : mode === 'end' ? `<div class="box"><h1>ゴール！</h1>${W.fresh ? '<p>いちばん早い記録が出た！</p>' : ''}<dl><dt>時間</dt><dd>${g.time.toFixed(1)}秒</dd><dt>星</dt><dd>${g.got} / ${g.total}</dd><dt>ミス</dt><dd>${g.miss}回</dd></dl>${btn('start', 'もう一度', 1)}${btn('title', 'タイトルへもどる')}</div>` : '';
   if (!touch) $('#card button.main')?.focus();
 }
-$('#card').addEventListener('click', e => { const d = e.target.closest('[data-do]')?.dataset.do; if (!d) return; sound.wake(); if (d === 'start') start(); else if (d === 'back') show('play'); else if (d === 'retry') { W.g.retry(); show('play'); } else if (d === 'mute') { sound.toggle(); show('pause'); } });
+$('#card').addEventListener('click', e => { const d = e.target.closest('[data-do]')?.dataset.do; if (!d) return; sound.wake(); if (d === 'start') start(); else if (d === 'back') show('play'); else if (d === 'retry') { W.g.retry(); show('play'); } else if (d === 'mute') { sound.toggle(); show('pause'); } else if (d === 'title') title(); else if (d === 'renew') location.reload(); else if (d === 'install') { const p = W.install; W.install = null; p.prompt().catch(() => {}); title(); } });
 $('#menu').addEventListener('click', () => { if (W.mode === 'play') show('pause'); else if (W.mode === 'pause') show('play'); });
 
 const KEY = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'jump', KeyW: 'jump', Space: 'jump', KeyZ: 'jump', KeyX: 'brk', KeyJ: 'brk', KeyC: 'put', KeyK: 'put' };
@@ -53,4 +54,16 @@ W.tick = (dt, input) => { // input は、動作確認で自動そうじゅうす
   view.draw(W.mode === 'play' ? acc / DT : 1, dt, W.mode === 'play' && !g.done);
 };
 function loop(t) { const dt = Math.min(0.1, (t - last) / 1000 || 0); last = t; frames++; if (t - fT > 1000) { W.fps = Math.round(frames * 1000 / (t - fT)); frames = 0; fT = t; } W.tick(dt, W.auto); requestAnimationFrame(loop); }
-W.g = new Game(); view.setup(W.g); show('title'); requestAnimationFrame(loop);
+function title() { W.g = new Game(); view.setup(W.g); show('title'); reg?.update().catch(() => {}); } // タイトルにもどるたびに、新しい版がないか見る
+title(); requestAnimationFrame(loop);
+
+// アプリとして入れる・ネットなしでも開く・新しい版を知らせる
+const again = () => { if (W.mode === 'title') show('title'); };
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); W.install = e; again(); });
+addEventListener('appinstalled', () => { W.install = null; again(); });
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.search === '?sw')) {
+  let had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { reg = r; }).catch(e => console.warn('ネットなしの準備ができませんでした', e));
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { W.newer = true; again(); } had = true; }); // 遊んでいる時は、じゃまをしない
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) reg?.update().catch(() => {}); });
+}
