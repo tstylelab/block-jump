@@ -29,6 +29,9 @@ export const sound = {
       case 'stomp': return this.hit('stomp', 0.9);
       case 'spring': return this.hit('jump', 0.8, 0.7, 0, 1);
       case 'heart': return [1, 1.25, 1.5].forEach((r, k) => this.hit('gem', 0.5, r, k * 0.09, 1));
+      case 'power': return [1, 1.25, 1.5, 2].forEach((r, k) => this.hit('gem', 0.6, r, k * 0.08, 2));
+      case 'bosshit': return this.hit('stomp', 1, 0.6), this.hit('break', 0.6, 0.7);
+      case 'open': return this.hit('boom', 0.8), [1, 1.25, 1.5, 2].forEach((r, k) => this.hit('gem', 0.6, r, 0.25 + k * 0.1, 1));
       case 'fuse': return [1.3, 1.3, 1.6].forEach((r, k) => this.hit('put', 0.7, r, k * 0.33, 1));
       case 'boom': return this.hit('boom', 1);
       case 'crumble': return this.hit('break', 0.6, 0.75);

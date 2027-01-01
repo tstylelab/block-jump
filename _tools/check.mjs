@@ -5,6 +5,12 @@ function bot(g) {
   const s = { brk: 0, need: 0 };
   return () => {
     const p = g.p, i = { right: true }, c = Math.floor(p.x), f = Math.floor(p.y + 0.01), n = Math.floor(p.x + 0.9);
+    const boss = g.foes.find(e => e.kind === 'b' && !e.dead && e.x - p.x < 9);
+    if (boss) { const d = boss.x - p.x; if (!p.ground) return { right: d > 0.2, left: d < -0.2, jump: p.vy > 0 }; return Math.abs(d) < 3.2 ? { right: d > 0, left: d < 0, jump: !g.old?.jump } : { right: d > 0, left: d < 0 }; } // ボスは、上からふむ
+    const mov = g.movers.find(m => m.hx + m.len + 3 > p.x && m.hx - 1.2 < p.x); // 動く床は、来るのを待ってのる
+    if (p.on) { s.ride = true; const end = p.on.hx + p.on.len + 3; return end - p.x < 3 ? { right: true, jump: true } : { right: p.x < p.on.x + 1.8 }; }
+    if (mov && p.ground && p.x < mov.hx) return mov.x - mov.hx < 0.5 ? { right: true, jump: !g.old?.jump } : p.x > mov.hx - 0.8 ? { left: true } : {};
+    if (mov && !p.ground && p.y > mov.y - 0.5) return { right: p.x < mov.x + 1.5 || p.x > mov.hx + mov.len, jump: p.x > mov.hx + mov.len };
     const flip = k => (s[k] ^= 1);
     let hi = 0; while (g.solid(n, f + hi)) hi++;
     const gapAt = x => { for (let y = f - 1; y >= 0; y--) if (g.solid(x, y)) return false; return true; };
