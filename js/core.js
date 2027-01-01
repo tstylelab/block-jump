@@ -2,17 +2,19 @@
 import { H, build } from './stage.js';
 export const DT = 1 / 60, PW = 0.35, PH = 0.9, MAXB = 20;
 const RUN = 6.4, DASH = 9, ACC = 48, SLIP = 13, AIR = 34, JUMP = 13.6, GUP = 28, GDOWN = 44, VMAX = 19;
-const SOFT = new Set(['#', 'B', 'G', 'X']), SOLID = new Set(['#', 'B', 'G', 'S', 'J', 'F', 'X', 'K', 'L', 'I']), BLAST = 2.3, SPRING = 19.5, POWER = 6, MW = 3, BOSS = { w: 0.85, h: 1.5 };
+const SOFT = new Set(['#', 'B', 'G', 'X']), SOLID = new Set(['#', 'B', 'G', 'S', 'J', 'F', 'X', 'K', 'L', 'I']), BLAST = 2.3, SPRING = 19.5, POWER = 6, MW = 3, BOSS = { w: 0.85, h: 1.5 }, FIRE = { up: 1.5, all: 3 }, GUN = 2.6;
 
 export class Game {
   constructor(parts) {
     const { rows } = build(parts);
-    this.W = rows[0].length; this.grid = []; this.foes = []; this.gems = new Set(); this.hearts = new Set(); this.fall = []; this.fuse = []; this.powers = new Set(); this.movers = []; this.checks = []; this.ices = []; this.start = { x: 2, y: 3 }; this.ver = 1;
+    this.W = rows[0].length; this.grid = []; this.foes = []; this.gems = new Set(); this.hearts = new Set(); this.fall = []; this.fuse = []; this.powers = new Set(); this.movers = []; this.checks = []; this.ices = []; this.fires = []; this.shots = []; this.start = { x: 2, y: 3 }; this.ver = 1;
     for (let y = 0; y < H; y++) for (let x = 0; x < this.W; x++) {
       let c = rows[y][x];
       if (c === 'w' || c === 't') this.foes.push({ kind: c, x: x + 0.5, y, vx: -1.7, vy: 0, dead: 0 });
       else if (c === 'f') this.foes.push({ kind: c, x: x + 0.5, y, vx: -1.5, vy: 0, dead: 0, hx: x + 0.5, hy: y, t: x });
       else if (c === 'b') this.foes.push({ kind: c, x: x + 0.5, y, vx: -2, vy: 0, dead: 0, hp: 3, safe: 0, t: 0, hx: x + 0.5 });
+      else if (c === 'd') this.foes.push({ kind: 'b', fire: true, gun: 0, x: x + 0.5, y, vx: -2, vy: 0, dead: 0, hp: 4, safe: 0, t: 0, hx: x + 0.5 });
+      else if (c === 'h') this.fires.push({ x: x + 0.5, top: y, y: -2, t: (x * 0.7) % FIRE.all });
       else if (c === 'i') this.ices.push({ x: x + 0.5, y, vy: 0, t: 0, fall: false, gone: false });
       else if (c === '*') this.powers.add(y * this.W + x);
       else if (c === 'm') { let n = 1; while (x + n < this.W && rows[y][x + n] === '.') n++; this.movers.push({ hx: x, x, px: x, y: y + 1, len: n - MW, t: 0 }); }
@@ -26,7 +28,7 @@ export class Game {
     this.checks.sort((a, b) => a.x - b.x); this.check = this.checks[0];
     this.total = this.gems.size + this.grid.filter(c => c === 'G').length;
     this.got = 0; this.time = 0; this.miss = 0; this.done = false; this.checked = false; this.ev = [];
-    this.p = { x: this.start.x, y: this.start.y, vx: 0, vy: 0, face: 1, ground: true, coyote: 0, buf: 0, hp: 3, safe: 0, blocks: 3, act: 0, bCool: 0, pCool: 0, dead: 0, fast: false, power: 0, on: null };
+    this.p = { x: this.start.x, y: this.start.y, vx: 0, vy: 0, face: 1, ground: true, coyote: 0, buf: 0, hp: 3, safe: 0, blocks: 3, act: 0, bCool: 0, pCool: 0, dead: 0, fast: false, power: 0, on: null, combo: 0 };
     this.keep();
   }
   /** やり直す所の街なみを、まるごとおぼえる */
@@ -38,8 +40,8 @@ export class Game {
   }
   retry() {
     const s = JSON.parse(this.snap);
-    this.grid = [...s.grid]; this.foes = s.foes; this.ices = s.ices; this.gems = new Set(s.gems); this.hearts = new Set(s.hearts); this.powers = new Set(s.powers); this.fall = []; this.fuse = []; this.got = s.got; this.ver++;
-    Object.assign(this.p, { x: s.at.x, y: s.at.y, vx: 0, vy: 0, face: 1, ground: true, hp: 3, safe: 1.2, blocks: s.blocks, dead: 0, buf: 0, power: 0, on: null });
+    this.grid = [...s.grid]; this.foes = s.foes; this.ices = s.ices; this.gems = new Set(s.gems); this.hearts = new Set(s.hearts); this.powers = new Set(s.powers); this.fall = []; this.fuse = []; this.shots = []; this.got = s.got; this.ver++;
+    Object.assign(this.p, { x: s.at.x, y: s.at.y, vx: 0, vy: 0, face: 1, ground: true, hp: 3, safe: 1.2, blocks: s.blocks, dead: 0, buf: 0, power: 0, on: null, combo: 0 });
     this.ev.push({ t: 'retry' });
   }
   get(x, y) { return x < 0 || x >= this.W ? 'S' : y < 0 || y >= H ? '.' : this.grid[y * this.W + x]; }
@@ -95,10 +97,10 @@ export class Game {
   /** 敵をたおす。ボスは3回で、たおすと、とびらが開く */
   beat(f, t) {
     if (f.kind === 'b') {
-      if (f.safe > 0) return; f.safe = 1.3; f.hp--; f.vx = Math.sign(f.vx || 1) * (2 + (3 - f.hp) * 0.7);
+      if (f.safe > 0) return; f.safe = 1.3; f.hp--; if (f.fire) f.gun = 0; f.vx = Math.sign(f.vx || 1) * (2 + (3 - f.hp) * 0.7);
       if (f.hp > 0) { this.ev.push({ t: 'bosshit', x: f.x, y: f.y }); return; }
       if (this.foes.some(q => q !== f && q.kind === 'b' && !q.dead)) { f.dead = DT; this.ev.push({ t: 'bosshit', x: f.x, y: f.y }); return; }
-      for (let k = 0; k < this.grid.length; k++) if (this.grid[k] === 'L') this.grid[k] = '.'; this.ver++; this.ev.push({ t: 'open', x: f.x, y: f.y });
+      for (let k = 0; k < this.grid.length; k++) if (this.grid[k] === 'L') this.grid[k] = '.'; this.ver++; this.shots = []; this.ev.push({ t: 'open', x: f.x, y: f.y });
     } else this.ev.push({ t, x: f.x, y: f.y });
     f.dead = DT;
   }
@@ -115,6 +117,17 @@ export class Game {
       const on = Math.abs(p.x - c.x) < 0.5 && p.y < c.y + 0.8 && p.y + PH > c.y;
       if (on || c.y < -2 || this.solid(Math.floor(c.x), Math.floor(c.y))) { c.gone = true; c.t = DT; this.ev.push({ t: 'ice', x: c.x, y: c.y }); if (on) { this.hurt(); if (p.dead) return; } }
     }
+    for (const f of this.fires) { // ほのお：下からとび出して、もどる。上にブロックがあると、出てこられない
+      const o = f.t; f.t = (f.t + DT) % FIRE.all; if (f.t < o && Math.abs(p.x - f.x) < 14) this.ev.push({ t: 'flare', x: f.x });
+      f.y = f.t < FIRE.up ? -1.5 + (f.top + 1.5) * Math.sin(Math.PI * f.t / FIRE.up) : -2;
+      const c = Math.floor(f.x); let roof = 0; while (roof < f.top + 1 && !this.solid(c, roof)) roof++; f.y = Math.min(f.y, roof - 0.9);
+      if (f.y > -1 && Math.abs(p.x - f.x) < 0.6 && p.y < f.y + 0.7 && p.y + PH > f.y) { this.hurt(); if (p.dead) return; }
+    }
+    for (const s of this.shots) { // ボスの火：まっすぐ進む。ブロックに当たると消える
+      s.x += s.vx * DT; s.t += DT; if (s.t > 4 || this.solid(Math.floor(s.x + Math.sign(s.vx) * 0.25), Math.floor(s.y + 0.2))) { s.t = 9; this.ev.push({ t: 'puff', x: s.x, y: s.y }); continue; }
+      if (Math.abs(p.x - s.x) < 0.55 && p.y < s.y + 0.45 && p.y + PH > s.y) { s.t = 9; this.hurt(); if (p.dead) return; }
+    }
+    this.shots = this.shots.filter(s => s.t < 9);
     for (const f of this.fuse) if ((f.t -= DT) <= 0) this.boom(f.x, f.y);
     this.fuse = this.fuse.filter(f => f.t > 0);
     for (const f of this.fall) {
@@ -172,7 +185,7 @@ export class Game {
     if (p.vy <= 0) for (const m of this.movers) if (oy >= m.y - 0.01 && ny <= m.y && p.x + PW > m.x && p.x - PW < m.x + MW && !this.hit(p.x, m.y)) { if (!was && p.vy < -6) this.ev.push({ t: 'land' }); ny = m.y; p.vy = 0; p.ground = true; p.on = m; }
     p.y = ny; if (p.vy <= 0) p.boost = false;
     if (p.ground) {
-      const j = Math.floor(p.y + 0.01) - 1;
+      p.combo = 0; const j = Math.floor(p.y + 0.01) - 1;
       for (const x of new Set([Math.floor(p.x - PW + 0.02), Math.floor(p.x + PW - 0.02)])) if (this.get(x, j) === 'F' && !this.fall.some(f => f.x === x && f.y === j)) { this.fall.push({ x, y: j, t: 0 }); this.ev.push({ t: 'crack', x, y: j }); }
       if (this.get(Math.floor(p.x), j) === 'J') { p.vy = SPRING; p.ground = false; p.boost = true; p.coyote = p.buf = 0; this.ev.push({ t: 'spring', x: Math.floor(p.x), y: j }); }
     }
@@ -198,6 +211,7 @@ export class Game {
       if (f.kind === 'f') { f.t += DT; if (Math.abs(f.x - f.hx) > 2.5) f.vx = Math.abs(f.vx) * Math.sign(f.hx - f.x); f.x += f.vx * DT; f.y = f.hy + Math.sin(f.t * 2.2) * 0.7; this.touch(f, oy); continue; }
       const big = f.kind === 'b', W2 = big ? BOSS.w : 0.38, H2 = big ? BOSS.h : 0.75;
       if (big) { f.safe = Math.max(0, f.safe - DT); f.t += DT; if (Math.abs(f.x - f.hx) > 5) f.vx = Math.abs(f.vx) * Math.sign(f.hx - f.x); else if (f.on && f.t > 2) { f.t = 0; f.vy = 10.5; f.vx = Math.abs(f.vx) * (p.x < f.x ? -1 : 1); } }
+      if (f.fire) { const d = p.x - f.x; if (Math.abs(d) < 14) f.gun += DT; if (f.gun > GUN && f.on) { f.gun = 0; if (Math.abs(d) > 3) { this.shots.push({ x: f.x + Math.sign(d), y: Math.floor(f.y + 0.01) + 0.15, vx: Math.sign(d) * 5.5, t: 0 }); this.ev.push({ t: 'shot', x: f.x, y: f.y }); } } } // 近すぎる時は、うたない
       f.vy = Math.max(-VMAX, f.vy - GUP * DT);
       let nx = f.x + f.vx * DT;
       const lead = Math.floor(nx + Math.sign(f.vx) * W2), edge = f.on && !this.solid(lead, Math.floor(f.y + 0.01) - 1);
@@ -214,7 +228,9 @@ export class Game {
     const big = f.kind === 'b', w = big ? BOSS.w : 0.38, h = big ? BOSS.h : 0.75;
     if (f.dead || p.dead || this.done || Math.abs(f.x - p.x) > w + PW - 0.06 || p.y > f.y + h || p.y + PH < f.y) return;
     if (p.power > 0 && !big) return this.beat(f, 'foe');
-    if (f.kind !== 't' && p.vy < 0 && oy > f.y + (big ? 0.8 : 0.35)) { this.beat(f, 'stomp'); p.vy = this.old.jump ? (f.kind === 'f' ? 14.5 : 12) : 8; p.ground = false; p.boost = false; }
+    if (f.kind !== 't' && p.vy < 0 && oy > f.y + (big ? 0.8 : 0.35)) {
+      this.beat(f, 'stomp'); if (!big && ++p.combo > 1) { const n = p.combo - 1; p.blocks = Math.min(MAXB, p.blocks + n); this.ev.push({ t: 'combo', n: p.combo, add: n, x: f.x, y: f.y }); } // 地面におりずに続けてふむと、ブロックがもらえる
+      p.vy = this.old.jump ? (f.kind === 'f' ? 14.5 : 12) : 8; p.ground = false; p.boost = false; }
     else if (!(f.safe > 0)) this.hurt();
   }
 }

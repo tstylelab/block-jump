@@ -21,6 +21,7 @@ export class Deco {
   }
   setup(g, look) {
     this.g = g; this.look = look; const x = this.can.getContext('2d'), a = x.createLinearGradient(0, 0, 0, 128); look.grad.forEach((c, i) => a.addColorStop(0.22 + 0.5 * i / (look.grad.length - 1), c)); x.fillStyle = a; x.fillRect(0, 0, 4, 128); this.skyT.needsUpdate = true;
+    this.water.material.emissive.set(look.glow || '#000');
     this.sun.visible = this.cloud.visible = !look.cave; for (const m of this.sunM) m.color.set(look.disc || '#fff');
     const R = rnd(77); this.cl = []; for (let i = 0; i < 16; i++) { const w = 4 + R() * 5, o = { x: i * 11 + R() * 6, y: 13 + R() * 9, z: -38 - R() * 8, v: 0.25 + R() * 0.35 }; this.cl.push([o, 0, 0, w, 1.2], [o, w * 0.08, 1, w * 0.55, 1.1], [o, -w * 0.2, 0.7, w * 0.3, 0.9]); }
     this.cl.forEach((_, i) => this.cloud.setColorAt(i, C.set(look.cloud || '#fff'))); this.cloud.instanceColor.needsUpdate = true;

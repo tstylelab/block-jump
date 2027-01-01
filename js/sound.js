@@ -57,6 +57,10 @@ export const sound = {
       case 'boom': return this.hit('boom', 1);
       case 'crumble': return this.hit('break', 0.6, 0.75);
       case 'ice': return this.hit('break', 0.7, 1.9);
+      case 'flare': return this.thud(900, 0.3, 0.16);
+      case 'shot': return this.thud(1400, 0.28, 0.4), this.hit('jump', 0.4, 0.6, 0, 1);
+      case 'puff': return this.thud(2200, 0.12, 0.2);
+      case 'combo': return [0, 1, 2].forEach(k => this.hit('gem', 0.55, (1 + 0.25 * k) * Math.min(1.6, 0.9 + e.n * 0.1), 0.05 + k * 0.07, 1));
       case 'swing': return this.thud(3000, 0.05, 0.12);
       case 'bump': return this.hit('put', 0.7, 0.7);
       case 'land': return this.hit('put', 0.3, 0.55);

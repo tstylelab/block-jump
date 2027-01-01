@@ -32,6 +32,8 @@ export class View {
     this.bits = new T.InstancedMesh(new T.BoxGeometry(0.2, 0.2, 0.2), mat('#fff'), 140); this.bits.frustumCulled = false; this.bit = []; s.add(this.bits); this.bits.setColorAt(0, new T.Color());
     this.aim = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1.04, 1.04, 1.04)), new T.LineBasicMaterial({ color: '#fff4c2' })); s.add(this.aim);
     this.ghost = new T.Mesh(new T.BoxGeometry(0.96, 0.96, 0.96), new T.MeshBasicMaterial({ color: '#5fb4f5', transparent: true, opacity: 0.34, depthWrite: false })); s.add(this.ghost);
+    // いちばん早かった時の自分（うすい影）
+    const see = new T.MeshBasicMaterial({ color: '#eaf6ff', transparent: true, opacity: 0.3, depthWrite: false }), rv = this.rival = new T.Group(); rv.add(box(0.42, 0.46, 0.34, see, 0, 0.25, 0), box(0.56, 0.44, 0.5, see, 0, 0.72, 0)); rv.traverse(o => { o.castShadow = false; }); rv.visible = false; s.add(rv);
     this.resize(); addEventListener('resize', () => this.resize());
   }
   materials() {
@@ -47,7 +49,7 @@ export class View {
     const bomb = pix(31, (p) => { p(0, 0, '#3a3f55', 16, 16); p(0, 0, '#2a2e40', 16, 2); p(0, 14, '#2a2e40', 16, 2); p(0, 6, '#f2b71f', 16, 4); for (let x = 0; x < 16; x += 4) p(x, 6, '#20304f', 2, 4); p(7, 2, '#ff7a5c', 2, 3); });
     this.kinds = { J: spring, F: crumb, L: pix(37, (p, R) => { noise(['#d9503f', '#cf4838'], 4)(p, R); p(0, 0, '#8a2f26', 16, 2); p(0, 14, '#8a2f26', 16, 2); p(6, 5, '#f2b71f', 4, 4); p(7, 9, '#f2b71f', 2, 3); }), K: crack, X: bomb, I: ice, grass: this.turf(), dirt, S: rock, B: wood, G: ore };
     this.cube = new T.BoxGeometry(1, 1, 1);
-    this.bitCol = { '#': ['#9a6240', '#7fb04a'], B: ['#c08a4a', '#7d5226'], G: ['#ffd75a', '#5b4f86'], X: ['#3a3f55', '#f2b71f'], K: ['#8d8a86', '#6b6865'], F: ['#d8bd86', '#9c8150'], ice: ['#eafaff', '#a9dcf2', '#6fb0d4'], water: ['#5fb4f5', '#eafaff'], boom: ['#ff7a5c', '#ffd75a', '#fff3b8', '#8d8a86'], heart: ['#ff7a5c', '#fdf6e6'], star: ['#ffd75a', '#fff3b8'], foe: ['#7a5bb0', '#9d80cf'], party: ['#ffd75a', '#d9503f', '#3b86c9', '#7fb04a', '#fdf6e6'] };
+    this.bitCol = { '#': ['#9a6240', '#7fb04a'], B: ['#c08a4a', '#7d5226'], G: ['#ffd75a', '#5b4f86'], X: ['#3a3f55', '#f2b71f'], K: ['#8d8a86', '#6b6865'], F: ['#d8bd86', '#9c8150'], ice: ['#eafaff', '#a9dcf2', '#6fb0d4'], water: ['#5fb4f5', '#eafaff'], fire: ['#ff7a3c', '#ffd05a', '#fff3b8'], boom: ['#ff7a5c', '#ffd75a', '#fff3b8', '#8d8a86'], heart: ['#ff7a5c', '#fdf6e6'], star: ['#ffd75a', '#fff3b8'], foe: ['#7a5bb0', '#9d80cf'], party: ['#ffd75a', '#d9503f', '#3b86c9', '#7fb04a', '#fdf6e6'] };
   }
   /** 主人公：レインコートの子。えらんだ色と形で作る */
   hero() {
@@ -75,15 +77,15 @@ export class View {
     this.legs = [limb(0.17, 0.2, navy, 0, 0.2, 0.1), limb(0.17, 0.2, navy, 0, 0.2, -0.1)]; this.arms = [limb(0.13, 0.26, coat2, 0, 0.47, 0.23), limb(0.13, 0.26, coat2, 0, 0.47, -0.23)]; body.add(...this.legs, ...this.arms);
     const ham = new T.Group(); ham.position.y = -0.25; ham.add(box(0.36, 0.05, 0.05, mat('#7d5226'), 0.16, 0, 0), box(0.14, 0.26, 0.17, mat('#8b95ad'), 0.36, 0, 0)); this.arms[0].add(ham); this.scene.add(h);
   }
-  foe(kind) {
+  foe(kind, f = {}) {
     if (kind === 'f') { // パタ：羽をぱたぱたする
       const g = new T.Group(), b = mat('#2f7f8c'), d = mat('#1f5a66'), w = mat('#fdf6e6'), k = mat('#20304f'); g.add(box(0.5, 0.46, 0.46, b, 0, 0.4, 0), box(0.1, 0.16, 0.1, d, -0.15, 0.7, 0), box(0.1, 0.16, 0.1, d, 0.15, 0.7, 0));
       for (const x of [-0.12, 0.12]) g.add(box(0.14, 0.17, 0.03, w, x, 0.45, 0.24), box(0.07, 0.1, 0.03, k, x, 0.43, 0.255));
       g.wings = [-1, 1].map(s => { const q = new T.Group(); q.position.set(s * 0.25, 0.5, 0); q.add(box(0.42, 0.07, 0.34, d, s * 0.21, 0, 0)); g.add(q); return q; }); return g;
     }
-    const g = new T.Group(), spiky = kind === 't', m = mat(spiky ? '#c8553a' : kind === 'b' ? '#3f6f5a' : '#7a5bb0'), w = mat('#fdf6e6'), k = mat('#20304f');
+    const g = new T.Group(), spiky = kind === 't', m = mat(spiky ? '#c8553a' : kind === 'b' ? f.fire ? '#8f2f3c' : '#3f6f5a' : '#7a5bb0'), w = mat('#fdf6e6'), k = mat('#20304f');
     g.add(box(0.74, 0.54, 0.62, m, 0, 0.42, 0)); for (const x of [-0.17, 0.17]) g.add(box(0.17, 0.2, 0.03, w, x, 0.48, 0.32), box(0.08, 0.11, 0.03, k, x - 0.03, 0.46, 0.335), box(0.22, 0.15, 0.3, k, x, 0.08, 0.05));
-    if (spiky) { for (const x of [-0.25, 0, 0.25]) for (const z of [-0.16, 0.16]) { const q = new T.Mesh(spike, w); q.position.set(x, 0.84, z); g.add(q); } } else if (kind === 'b') { g.add(box(0.3, 0.06, 0.03, k, 0, 0.28, 0.32)); g.gold = [-0.24, 0, 0.24].map(x => box(0.16, 0.18, 0.3, mat('#f2b71f'), x, 0.78, 0)); g.add(...g.gold); } // ボス：頭の金のかざりが、のこりの数
+    if (spiky) { for (const x of [-0.25, 0, 0.25]) for (const z of [-0.16, 0.16]) { const q = new T.Mesh(spike, w); q.position.set(x, 0.84, z); g.add(q); } } else if (kind === 'b') { g.add(box(0.3, 0.06, 0.03, k, 0, 0.28, 0.32)); if (f.fire) for (const s of [-1, 1]) g.add(box(0.14, 0.14, 0.2, w, s * 0.43, 0.62, 0), box(0.12, 0.22, 0.14, w, s * 0.47, 0.78, 0)); g.skin = m; g.gold = (f.fire ? [-0.28, -0.095, 0.095, 0.28] : [-0.24, 0, 0.24]).map(x => box(f.fire ? 0.13 : 0.16, 0.18, 0.3, mat('#f2b71f'), x, 0.78, 0)); g.add(...g.gold); } // ボス：頭の金のかざりが、のこりの数
     else g.add(box(0.5, 0.1, 0.42, mat('#9d80cf'), 0, 0.73, 0));
     return g;
   }
@@ -96,6 +98,7 @@ export class View {
     this.gemM = new T.InstancedMesh(new T.OctahedronGeometry(0.3), new T.MeshLambertMaterial({ color: '#ffcf3f', emissive: '#a86a00', flatShading: true }), 80); this.gemM.frustumCulled = false; this.world.add(this.gemM);
     this.spikeM = new T.InstancedMesh(new T.ConeGeometry(0.2, 0.55, 4), mat('#e4e8f0'), 160); this.spikeM.frustumCulled = false; this.spikeM.castShadow = true; this.world.add(this.spikeM);
     this.iceM = new T.InstancedMesh(new T.ConeGeometry(0.26, 1, 4).rotateX(Math.PI), new T.MeshLambertMaterial({ color: '#c9eefc', emissive: '#2f6f8f' }), 40); this.iceM.frustumCulled = false; this.iceM.castShadow = true; this.world.add(this.iceM);
+    this.fireM = new T.InstancedMesh(this.cube, new T.MeshBasicMaterial(), 60); this.fireM.setColorAt(0, this.shade.set('#fff')); this.fireM.frustumCulled = false; this.world.add(this.fireM); this.bitCol.water = look.water || ['#5fb4f5', '#eafaff'];
     this.heartM = new Map(); for (const k of g.hearts) { const q = new T.Group(), m = mat('#ff5c4d'); q.position.set(k % g.W + 0.5, Math.floor(k / g.W) + 0.5, 0); q.add(box(0.56, 0.2, 0.2, m, 0, 0.06, 0), box(0.2, 0.16, 0.2, m, -0.16, 0.2, 0), box(0.2, 0.16, 0.2, m, 0.16, 0.2, 0), box(0.36, 0.14, 0.2, m, 0, -0.09, 0), box(0.16, 0.14, 0.2, m, 0, -0.2, 0)); this.heartM.set(k, q); this.world.add(q); }
     this.powM = new Map(); for (const k of g.powers) { const q = box(0.55, 0.55, 0.55, new T.MeshLambertMaterial({ color: '#fff' })); q.position.set(k % g.W + 0.5, Math.floor(k / g.W) + 0.55, 0); this.powM.set(k, q); this.world.add(q); }
     this.movM = g.movers.map(m => { const q = new T.Group(); q.add(box(3, 0.24, 1, mat('#3b86c9'), 1.5, -0.12, 0), box(2.6, 0.14, 0.8, mat('#2c3e66'), 1.5, -0.31, 0)); for (const x of [0.5, 1.5, 2.5]) q.add(box(0.3, 0.02, 0.3, mat('#fdf6e6'), x, 0.005, 0)); q.position.y = m.y; this.world.add(q); return q; });
@@ -103,7 +106,7 @@ export class View {
     // 遠くの丘・木・雲も、四角で作る
     const R = rnd(21), hills = [], trees = [], clouds = [], lite = (c, v) => '#' + new T.Color(c).multiplyScalar(v).getHexString();
     for (let x = -30; x < g.W + 40; x += 3) { const a = 3 + 2.4 * Math.sin(x * 0.11) + 1.6 * Math.sin(x * 0.27 + 2); hills.push([x, Math.round(a) - 9, -15, 3, 26, 4, look.near || '#a3c98a']); hills.push([x, Math.round(a * 1.5 + 2) - 8, -27, 3, 28, 4, look.far || '#b5d6b9']); hills.push([x, Math.round(a) + 4, -15, 3.02, 0.7, 4.04, look.cap || lite(look.near || '#a3c98a', 1.16)]); hills.push([x, Math.round(a * 1.5 + 2) + 6, -27, 3.02, 0.8, 4.04, look.cap || lite(look.far || '#b5d6b9', 1.1)]); }
-    for (let x = -20; x < g.W + 24; x += 3 + Math.floor(R() * 6)) { const y = 3 + 2.4 * Math.sin(x * 0.11) + 1.6 * Math.sin(x * 0.27 + 2) + 3.6, c = (look.trees || ['#e2983f', '#d9743c', '#ecb64c', '#8fbd5e'])[Math.floor(R() * 4)]; if (look.cave) { const q = ['#6fd3d8', '#a58be0', '#7fb0f0'][Math.floor(R() * 3)], t = 1 + R() * 2.4; trees.push([x, y - 0.4 + t / 2, -13.6, 0.7, t, 0.7, q], [x + 0.8, y - 0.4 + t * 0.3, -13.4, 0.5, t * 0.6, 0.5, q]); continue; } // 洞くつは、木のかわりに水晶
+    for (let x = -20; x < g.W + 24; x += 3 + Math.floor(R() * 6)) { const y = 3 + 2.4 * Math.sin(x * 0.11) + 1.6 * Math.sin(x * 0.27 + 2) + 3.6, c = (look.trees || ['#e2983f', '#d9743c', '#ecb64c', '#8fbd5e'])[Math.floor(R() * 4)]; if (look.cave) { const q = (look.gems || ['#6fd3d8', '#a58be0', '#7fb0f0'])[Math.floor(R() * 3)], t = 1 + R() * 2.4; trees.push([x, y - 0.4 + t / 2, -13.6, 0.7, t, 0.7, q], [x + 0.8, y - 0.4 + t * 0.3, -13.4, 0.5, t * 0.6, 0.5, q]); continue; } // 洞くつは、木のかわりに水晶
       trees.push([x, y + 0.6, -13.6, 0.5, 2, 0.5, '#7d5a3c'], [x, y + 2.3, -13.6, 2, 1.7, 2, c], [x, y + 3.4, -13.6, 1.1, 0.8, 1.1, look.cap || lite(c, 1.15)]); }
     for (let x = -30; x < g.W + 40; x += 9 + Math.floor(R() * 9)) { const y = 15 + R() * 5; if (look.cave) { clouds.push([x, 21 - R() * 2, -12, 3 + R() * 3, 9, 3, look.far]); continue; } } // 上からたれる岩
     const far = [...hills, ...trees, ...clouds], fm = new T.InstancedMesh(this.cube, mat('#fff'), far.length), M = new T.Matrix4(), Q = new T.Quaternion(); fm.frustumCulled = false;
@@ -129,11 +132,14 @@ export class View {
   event(e) {
     const p = this.g.p;
     if (e.t === 'land') { this.squash = 0.3; this.burst(p.x, p.y + 0.05, 'F', 5); } else if (e.t === 'jump') { this.squash = -0.2; this.burst(p.x, p.y + 0.05, 'F', 3); } else if (e.t === 'ice') this.burst(e.x, e.y + 0.3, 'ice', 10);
+    if (e.t === 'flare') this.burst(e.x, 0.8, 'fire', 7); else if (e.t === 'puff') this.burst(e.x, e.y + 0.2, 'fire', 8); else if (e.t === 'combo') this.burst(e.x, e.y + 0.8, 'star', 8 + e.n * 4);
     if (e.t === 'dead' && p.y < 0) this.burst(p.x, 0.9, 'water', 26);
     if (e.t === 'break') { this.burst(e.x + 0.5, e.y + 0.5, e.c, 9); this.shake = 0.06; } else if (e.t === 'gem') this.burst(e.x + 0.5, e.y + 0.6, 'star', 6); else if (e.t === 'stomp' || e.t === 'foe') this.burst(e.x, e.y + 0.4, 'foe', 10);
     else if (e.t === 'boom') { this.burst(e.x + 0.5, e.y + 0.5, 'boom', 46); this.shake = 0.3; } else if (e.t === 'crumble') this.burst(e.x + 0.5, e.y + 0.4, 'F', 8); else if (e.t === 'crack') this.burst(e.x + 0.5, e.y + 0.9, 'F', 3); else if (e.t === 'spring') this.burst(e.x + 0.5, e.y + 1, 'party', 5); else if (e.t === 'power') this.burst(e.x + 0.5, e.y + 0.5, 'party', 30); else if (e.t === 'bosshit') { this.burst(e.x, e.y + 1.4, 'star', 16); this.shake = 0.25; } else if (e.t === 'open') { this.burst(e.x, e.y + 1, 'party', 70); this.shake = 0.4; } else if (e.t === 'heart') this.burst(e.x + 0.5, e.y + 0.5, 'heart', 8);
     else if (e.t === 'hurt' || e.t === 'dead') this.shake = 0.2; else if (e.t === 'put') this.pop = { x: e.x, y: e.y, t: 0.1 }; else if (e.t === 'check') this.burst(p.x, p.y + 1.5, 'party', 24); else if (e.t === 'goal') this.burst(p.x, p.y + 2, 'party', 60); else if (e.t === 'dash') this.burst(p.x - p.face * 0.4, p.y + 0.1, '#', 4); else if (e.t === 'retry') this.cx = p.x + 4;
   }
+  /** ゲームの場所が、画面のどこか（%） */
+  at(x, y) { const v = new T.Vector3(x, y, 0).project(this.cam); return { x: (v.x + 1) * 50, y: (1 - v.y) * 50 }; }
   /** 重い端末では、少しずつ軽くする */
   lighter() { this.lite = (this.lite || 0) + 1; if (this.lite === 1) { this.deco.low = true; this.resize(); } else if (this.lite === 2) { this.sun.castShadow = false; } }
   resize() {
@@ -154,11 +160,13 @@ export class View {
     if (g.done && p.ground) { h.position.y += Math.abs(Math.sin(this.t * 8)) * 0.55; this.arms[0].rotation.z = this.arms[1].rotation.z = 2.7; } // ゴールしたら、よろこぶ
     this.lamp.position.set(x + 0.4, y + 1.5, 2.2); this.hBody.scale.set(1 / st, st * PH / 0.99, 1);
     const live = new Set(g.foes); for (const [f, m] of this.foeM) if (!live.has(f)) { this.scene.remove(m); this.foeM.delete(f); }
-    for (const f of g.foes) { let m = this.foeM.get(f); if (!m) { m = this.foe(f.kind); this.foeM.set(f, m); this.scene.add(m); } m.position.set(f.x, f.y, 0); const big = f.kind === 'b' ? 2.1 : 1; m.scale.set(big, big * (f.dead ? 0.22 : 1 + 0.05 * Math.sin(this.t * 9 + f.x)), big); if (m.gold) m.gold.forEach((q, j) => { q.visible = j < f.hp; }); m.rotation.y = f.vx < 0 ? -0.35 : 0.35; m.visible = f.y > -4 && !(f.safe > 0 && Math.floor(this.t * 14) % 2); if (m.wings) m.wings.forEach((q, j) => { q.rotation.z = (j ? 1 : -1) * Math.sin(this.t * 16) * 0.6; }); }
+    for (const f of g.foes) { let m = this.foeM.get(f); if (!m) { m = this.foe(f.kind, f); this.foeM.set(f, m); this.scene.add(m); } m.position.set(f.x, f.y, 0); const big = f.kind === 'b' ? 2.1 : 1; m.scale.set(big, big * (f.dead ? 0.22 : 1 + 0.05 * Math.sin(this.t * 9 + f.x)), big); if (f.fire) m.skin.emissive.setScalar(0).lerp(this.hot ??= new T.Color('#ff7a1c'), f.gun > 1.9 && !f.dead ? 0.45 + 0.35 * Math.sin(this.t * 24) : 0); if (m.gold) m.gold.forEach((q, j) => { q.visible = j < f.hp; }); m.rotation.y = f.vx < 0 ? -0.35 : 0.35; m.visible = f.y > -4 && !(f.safe > 0 && Math.floor(this.t * 14) % 2); if (m.wings) m.wings.forEach((q, j) => { q.rotation.z = (j ? 1 : -1) * Math.sin(this.t * 16) * 0.6; }); }
     for (const [k, q] of this.powM) { q.visible = g.powers.has(k); q.rotation.set(0.5, this.t * 2, 0); q.material.color.setHSL(this.t * 0.5 % 1, 0.8, 0.62); }
     g.movers.forEach((m, j) => { this.movM[j].position.x = m.px + (m.x - m.px) * a; });
     if (p.power > 0 && (p.power > 1.5 || Math.floor(this.t * 8) % 2)) this.coat.color.setHSL(this.t * 1.5 % 1, 0.85, 0.6); else this.coat.color.set(color('coat'));
     let ni = 0; for (const c of g.ices) if (!c.gone) { const w = c.t > 0 && !c.fall ? Math.sin(this.t * 60) * 0.05 : 0; this.iceM.setMatrixAt(ni++, M.makeTranslation(c.x + w, c.y + 0.5, 0)); } this.iceM.count = ni; this.iceM.instanceMatrix.needsUpdate = true;
+    let nf = 0; const flame = (x, y, r) => { const w = 1 + 0.12 * Math.sin(this.t * 22 + x * 3); for (const [s, z, c] of [[1, 0, '#f0581f'], [0.66, 0.24, '#ffb03c'], [0.34, 0.44, '#fff3b8']]) if (nf < 60) { Q.setFromEuler(E.set(0, 0, this.t * 5 + x)); this.fireM.setMatrixAt(nf, M.compose(V.set(x, y, z * r), Q, S.set(r * s * w, r * s * w, r * s))); this.fireM.setColorAt(nf++, this.shade.set(c)); } };
+    for (const f of g.fires) if (f.y > -1.2) { flame(f.x, f.y + 0.35, 0.74); flame(f.x, f.y - 0.3, 0.42); } for (const s of g.shots) flame(s.x, s.y + 0.22, 0.52); this.fireM.count = nf; this.fireM.instanceMatrix.needsUpdate = this.fireM.instanceColor.needsUpdate = true;
     for (const [k, q] of this.heartM) { q.visible = g.hearts.has(k); q.rotation.y = this.t * 2; }
     this.flash.forEach((m, j) => { const f = g.fuse[j]; m.visible = !!f && Math.floor(f.t * (f.t < 0.4 ? 16 : 8)) % 2 === 0; if (f) m.position.set(f.x + 0.5, f.y + 0.5, 0); });
     let i = 0; E.set(0, this.t * 2.2, 0); Q.setFromEuler(E); for (const k of g.gems) if (i < 80) this.gemM.setMatrixAt(i++, M.compose(V.set(k % g.W + 0.5, Math.floor(k / g.W) + 0.5 + 0.08 * Math.sin(this.t * 3 + k), 0), Q, S.set(1, 1.2, 1))); this.gemM.count = i; this.gemM.instanceMatrix.needsUpdate = true;

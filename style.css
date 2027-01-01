@@ -47,3 +47,9 @@ button:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 @keyframes intro { 0% { opacity: 0; transform: translateY(18px); } 18%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { #wipe.go { animation: none; } }
 @media (max-height: 430px) and (min-width: 560px) { .box .ver { margin-top: 5px; } .box .course { min-height: 38px; padding-top: 4px; padding-bottom: 4px; } }
+/* 道のり（いちばん上の線）・コンボの文字・低い画面ではコースを2列に */
+#way { position: fixed; left: 0; right: 0; top: 0; height: 6px; background: rgba(32, 48, 79, .35); pointer-events: none; } #hud[hidden] ~ #way { display: none; }
+#way b { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--yellow); } #way i { position: absolute; top: 0; width: 4px; height: 6px; background: var(--paper); }
+#pop { position: fixed; transform: translate(-50%, -100%); font-size: clamp(22px, 3.4vw, 34px); font-weight: 700; color: #fff; text-align: center; text-shadow: 0 3px 0 #20304f, 0 0 12px #20304f; pointer-events: none; white-space: nowrap; opacity: 0; } #pop small { display: block; font-size: .6em; color: #ffe08a; }
+#pop.go { animation: pop 1.1s both; } @keyframes pop { 0% { opacity: 0; margin-top: 14px; } 15%, 65% { opacity: 1; margin-top: 0; } 100% { opacity: 0; margin-top: -26px; } }
+@media (max-height: 430px) and (min-width: 560px) { .list { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; } .box .course { padding-left: 10px; padding-right: 10px; gap: 6px; font-size: 14px; } .box .course small { font-size: 12px; } .list .medals { gap: 3px; } .list .medals i { width: 11px; height: 11px; } }

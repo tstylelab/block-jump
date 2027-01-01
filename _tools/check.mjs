@@ -6,6 +6,7 @@ function bot(g) {
   return () => {
     const p = g.p, i = { right: true }, c = Math.floor(p.x), f = Math.floor(p.y + 0.01), n = Math.floor(p.x + 0.9);
     const boss = g.foes.find(e => e.kind === 'b' && !e.dead && e.x - p.x < 9);
+    const shot = g.shots.find(e => (p.x - e.x) * e.vx > 0 && Math.abs(p.x - e.x) < 1.9); if (shot && p.ground) return { jump: !g.old?.jump }; // ボスの火は、とびこえる
     if (boss) { const d = boss.x - p.x; if (!p.ground) return { right: d > 0.2, left: d < -0.2, jump: p.vy > 0 }; return Math.abs(d) < 3.2 ? { right: d > 0, left: d < 0, jump: !g.old?.jump } : { right: d > 0, left: d < 0 }; } // ボスは、上からふむ
     const mov = g.movers.find(m => m.hx + m.len + 3 > p.x && m.hx - 1.2 < p.x); // 動く床は、来るのを待ってのる
     if (p.on) { s.ride = true; const end = p.on.hx + p.on.len + 3; return end - p.x < 3 ? { right: true, jump: true } : { right: p.x < p.on.x + 1.8 }; }
@@ -25,6 +26,7 @@ function bot(g) {
     if (g.get(n, f) === 'X') { i.brk = flip('brk'); return i; }
     if (hi > 3) { if (g.soft(n, f)) i.brk = flip('brk'); else { i.right = false; if (p.blocks) { s.pillar = true; i.jump = !g.old?.jump; } } return i; }
     if (hi) { i.jump = !g.old?.jump; return i; }
+    const long = gap > 4 || s.bridge, fire = g.fires.find(e => e.x > p.x && e.x - p.x < (long ? 1.7 : gap ? 4 : 1.6) && !g.solid(Math.floor(e.x), f - 1)); if (fire && (fire.t < 1.35 || fire.t > 2.3) ) return p.x > fire.x - (long ? 1.1 : 2.3) ? { left: true } : {}; // ほのおが、引っこむのを待つ
     if (gap > 4 || s.bridge && (gap || gapAt(n + 1))) { s.bridge = true; if (p.blocks < gap) { s.need = gap + 1; s.far = p.x - 5; i.stuck = true; } i.put = true; if (c + 0.5 < p.x - 0.2 && gapAt(c + 1) && !g.solid(c + 1, f - 1)) i.right = false; return i; }
     if (!gap && !gapAt(n + 1)) s.bridge = false;
     if (gap || foe || g.get(n, f) === '^') i.jump = !g.old?.jump;
@@ -53,4 +55,13 @@ for (const [no, C] of COURSES.entries()) {
   const stand = go('#', 600, g => ({ right: g.p.x < 10.5 })), run = go('#', 150, () => ({ right: true })), soil = go('#', 200, (g, k) => ({ right: k < 60 })), ice = go('I', 200, (g, k) => ({ right: k < 60 }));
   console.log(`つらら：止まると${stand.hp < 3 ? '当たる' : '当たらない'} 走ると${run.hp < 3 ? '当たる' : '当たらない'} また生える${stand.back} ／ すべる長さ 土${soil.slide.toFixed(1)} 氷${ice.slide.toFixed(1)}`);
   if (stand.hp > 2 || run.hp < 3 || !stand.back || ice.slide < soil.slide * 2) process.exitCode = 1;
+}
+{ // ほのお：穴の上に立つと当たる。ブロックでふさぐと出てこない。ボスの火：ブロックで止まる。続けてふむとコンボ
+  const pit = c => { const g = new Game([`..h.......\n..........\n.P........\n##${c}#######\n##.#######\nSS.SSSSSSS`]); let top = -9; for (let k = 0; k < 400; k++) { g.step({}); top = Math.max(top, g.fires[0].y); } return top; };
+  const open = pit('.'), shut = pit('B');
+  const duel = wall => { const g = new Game([`${'.'.repeat(24)}\n....P.${wall}.........d.......\n${'S'.repeat(24)}`]); let n = 0, hp = 3; for (let k = 0; k < 500; k++) { const b = g.foes[0]; b.x = 16.5; b.vx = 0; g.step({}); hp = Math.min(hp, g.p.hp); for (const e of g.ev.splice(0)) if (e.t === 'shot') n++; } return { n, hp }; };
+  const bare = duel('.'), safe = duel('B');
+  const c = new Game(['....................\n...P................\n####################']); let got = 0; for (let k = 0; k < 3; k++) { c.foes = [{ kind: 'w', x: c.p.x, y: 1, vx: 0, vy: 0, dead: 0 }]; c.p.y = 2.2; c.p.vy = -5; c.p.ground = false; for (let q = 0; q < 12 && !c.foes[0]?.dead; q++) c.step({ jump: true }); for (const e of c.ev.splice(0)) if (e.t === 'combo') got = e.n; }
+  console.log(`ほのおの高さ：穴${open.toFixed(1)} ふさぐ${shut.toFixed(1)} ／ ボスの火${bare.n}発：何もない時ハート${bare.hp} ブロックの後ろ${safe.hp} ／ コンボ${got} ブロック${c.p.blocks}`);
+  if (open < 4 || shut > 2 || !bare.n || bare.hp > 2 || safe.hp < 3 || got !== 3 || c.p.blocks !== 6) process.exitCode = 1;
 }
