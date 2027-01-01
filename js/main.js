@@ -4,6 +4,7 @@ import { View } from './view.js';
 import { sound } from './sound.js';
 import { PARTS, chara, pick, shuffle } from './chara.js';
 import { VERSION } from './version.js';
+import './zoom.js';
 const $ = s => document.querySelector(s), view = new View($('#view')), W = window.BLOCK = { view, sound, mode: 'title', fps: 0 };
 const touch = matchMedia('(pointer: coarse)').matches, held = { left: 0, right: 0, jump: 0, brk: 0, put: 0 }, tap = {};
 // ダッシュ：左右をすばやく2回おして、おしたまま。または Shift をおしながら
