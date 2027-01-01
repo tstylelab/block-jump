@@ -20,9 +20,9 @@ const HOW = [[touch ? '◀ ▶' : '← →', '歩く'], ['ダッシュ', touch ?
 let from = 'title', reg = null, last = 0, acc = 0, tipOff = 0, frames = 0, fT = 0; const seen = new Set();
 
 function load(i) { no = i; W.no = i; const C = COURSES[i]; W.g = new Game(C.parts); sects = build(C.parts).sects; view.setup(W.g, C.look); }
-function start(i = no) { load(i); seen.clear(); tipOff = 0; show('play'); }
+function start(i = no) { load(i); seen.clear(); tipOff = 0; sound.bgm('', true); show('play'); }
 function show(mode) {
-  W.mode = mode; view.near = mode === 'chara'; $('#card').classList.toggle('side-by', view.near); const play = mode === 'play'; $('#hud').hidden = mode === 'title' || mode === 'chara' || (mode === 'how' && from === 'title'); $('#pad').hidden = !play || !touch; if (!play) { $('#tip').hidden = true; tipOff = 0; for (const k in held) held[k] = 0; document.querySelectorAll('#pad .on').forEach(b => b.classList.remove('on')); }
+  W.mode = mode; if (mode !== 'play') sound.halt(); view.near = mode === 'chara'; $('#card').classList.toggle('side-by', view.near); const play = mode === 'play'; $('#hud').hidden = mode === 'title' || mode === 'chara' || (mode === 'how' && from === 'title'); $('#pad').hidden = !play || !touch; if (!play) { $('#tip').hidden = true; tipOff = 0; for (const k in held) held[k] = 0; document.querySelectorAll('#pad .on').forEach(b => b.classList.remove('on')); }
   const g = W.g, btn = (id, t, m) => `<button data-do="${id}"${m ? ' class="main"' : ''}>${t}</button>`;
   const un = rec.findIndex((q, i) => open(i) && !q.m[0]), next = un < 0 ? no : un;
   $('#card').innerHTML = mode === 'title' ? `<div class="box"><h1>マリクラブラフト</h1><p>ブロックをこわして集めて、置いて道を作ろう。鐘までたどりつけばゴール。</p>${W.newer ? btn('renew', '新しい版にする', 1) : ''}${COURSES.map((C, i) => `<button data-do="c${i}" class="course${i === next && !W.newer ? ' main' : ''}"${open(i) ? '' : ' disabled'}><span>${i + 1}　${C.name}</span>${open(i) ? `<small>${rec[i].t ? rec[i].t.toFixed(1) + '秒' : ''}</small>${medals(rec[i].m)}` : `<small>${i}をゴールすると開く</small>`}</button>`).join('')}<div class="pair">${btn('how', 'あそびかた')}${btn('chara', 'キャラをかえる')}</div>${W.install ? btn('install', 'ホーム画面にアプリとして入れる') : ''}<p class="ver">版：${VERSION}</p></div>`
@@ -64,6 +64,7 @@ W.tick = (dt, input) => { // input は、動作確認で自動そうじゅうす
       for (const e of g.ev.splice(0)) { view.event(e); sound.play(e); if (e.t === 'retry') g.prev = null; if (e.t === 'no' && e.empty) { text('#tip', 'ブロックがない。土や木ばこをこわして集めよう'); $('#tip').hidden = false; tipOff = g.time + 3; } if (e.t === 'check') { text('#tip', '中間に着いた。次からは、ここからやり直せるよ'); $('#tip').hidden = false; tipOff = g.time + 4; } }
       if (W.mode === 'play' && g.done && g.after > 1.6) { const q = rec[no]; W.before = q.t; W.fresh = !q.t || g.time < q.t; if (W.fresh) q.t = g.time; W.won = [1, g.got >= g.total ? 1 : 0, g.miss ? 0 : 1]; q.m = q.m.map((v, k) => v || W.won[k]); try { localStorage.setItem('blockjump-save', JSON.stringify(rec)); } catch { /* 残せなくても遊べる */ } show('end'); }
     }
+    const boss = g.foes.find(f => f.kind === 'b' && !f.dead); sound.bgm(W.mode !== 'play' || g.done ? '' : boss && boss.x - g.p.x < 13 ? 'boss' : COURSES[no].bgm);
     hud(g); if (W.rush !== g.p.fast) { W.rush = g.p.fast; $('#pad').classList.toggle('rush', W.rush); }
   }
   view.draw(W.mode === 'play' ? acc / DT : 1, dt, W.mode === 'play' && !g.done);

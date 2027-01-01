@@ -308,9 +308,9 @@ SSSSSSSSSSSSSSSSSSSSSSSSSS
 SSSSSSSSSSSSSSSSSSSSSSSSSS`,
 ];
 export const COURSES = [
-  { name: 'はじめの丘', parts: HILL, look: {} },
-  { name: 'ひかりの洞くつ', parts: CAVE, look: { cave: true, sky: '#2b3354', fog: '#333d63', near: '#46527e', far: '#38426a', light: 1.5, sun: 1.7 } },
-  { name: '夕やけの空', parts: SKY, look: { sky: '#f3b58a', fog: '#f5c9a4', near: '#a88a9c', far: '#c9a0a0', light: 1.7, sun: 2.5 } },
+  { name: 'はじめの丘', bgm: 'hill', parts: HILL, look: {} },
+  { name: 'ひかりの洞くつ', bgm: 'cave', parts: CAVE, look: { cave: true, sky: '#2b3354', fog: '#333d63', near: '#46527e', far: '#38426a', light: 1.5, sun: 1.7 } },
+  { name: '夕やけの空', bgm: 'sky', parts: SKY, look: { sky: '#f3b58a', fog: '#f5c9a4', near: '#a88a9c', far: '#c9a0a0', light: 1.7, sun: 2.5 } },
 ];
 export function build(parts = HILL) {
   const rows = Array.from({ length: H }, () => ''), sects = [];

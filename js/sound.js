@@ -1,6 +1,10 @@
 // 音。木のおもちゃのブロックの音（Sunoで、このゲーム用に作った）。1つの場面に2つずつあり、かわりばんこに鳴る。
 // ほかの場面は、同じ音の高さを変えて使う
 let ctx, out, on = localStorage.getItem('blockjump-mute') !== '1'; const buf = {}, turn = {};
+// BGM：初めから鳴らし、[くり返しの頭, 終わり]（秒）の間をくり返す
+const LOOPS = { hill: [11.0411, 52.5486], cave: [20.1549, 64.5948], sky: [9.1022, 37.7174], boss: [19.6673, 71.5043] }, tunes = {}, BGM = 0.34;
+let now = null, want = '', turnNo = 0; // now＝今鳴っている曲 { k, src, g, t0 }
+const spot = {}; // 止めた所。つづきから鳴らすため
 const KINDS = ['jump', 'break', 'put', 'gem', 'stomp', 'boom', 'miss', 'goal'];
 export const sound = {
   get on() { return on; },
@@ -11,6 +15,23 @@ export const sound = {
     out = ctx.createGain(); out.gain.value = on ? 0.5 : 0; out.connect(ctx.destination);
     for (const k of KINDS) for (const n of [k + 1, k + 2]) fetch(`sounds/${n}.mp3`).then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b)).then(b => { buf[n] = b; }).catch(() => {});
   },
+  /** 曲を変える。'' で止める。fresh なら初めから */
+  bgm(k, fresh) {
+    if (fresh) { this.halt(); for (const n in spot) delete spot[n]; }
+    if (k === want || (k && !ctx)) return; this.halt(); want = k; if (!k) return;
+    for (const n in tunes) if (n !== k && n !== 'boss' && k !== 'boss') delete tunes[n]; // 使わない曲は、手ばなす
+    const me = ++turnNo; tunes[k] ||= fetch(`sounds/bgm_${k}.mp3`).then(r => r.arrayBuffer()).then(b => ctx.decodeAudioData(b)).catch(() => { delete tunes[k]; }); // 読めない時は、次に始める時にもう一度
+    tunes[k].then(b => {
+      if (!b || me !== turnNo) return; const [a, e] = LOOPS[k], src = ctx.createBufferSource(), g = ctx.createGain(); let at = spot[k] || 0; if (at > e) at = a + (at - a) % (e - a);
+      src.buffer = b; src.loop = true; src.loopStart = a; src.loopEnd = e; g.gain.setValueAtTime(0, ctx.currentTime); g.gain.linearRampToValueAtTime(BGM, ctx.currentTime + (at ? 0.3 : 0.03)); src.connect(g).connect(out); src.start(0, at); now = { k, src, g, t0: ctx.currentTime - at };
+    });
+  },
+  /** 曲を止める。読みこみ中の曲も、あとから鳴らないようにする */
+  halt() {
+    want = ''; turnNo++; if (!now) return; const { k, src, g, t0 } = now, t = ctx.currentTime; now = null; spot[k] = k === 'boss' ? 0 : t - t0;
+    g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.25); src.stop(t + 0.3);
+  },
+  get tune() { return now ? { k: now.k, at: ctx.currentTime - now.t0 } : null; },
   // k：音の種類、v：大きさ、rate：高さ（1がもとの高さ）、at：何秒あとに鳴らすか、only：1か2だけを使う
   hit(k, v = 0.8, rate = 1, at = 0, only = 0) {
     if (!ctx) return; turn[k] = turn[k] === 1 ? 2 : 1; const b = buf[k + (only || turn[k])]; if (!b) return;
