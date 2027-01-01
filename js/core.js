@@ -1,7 +1,7 @@
 // ゲームのルール（絵は出さない）。1ます=1、yは上が大きい。cx は体のまん中、y は足もと
 import { H, build } from './stage.js';
 export const DT = 1 / 60, PW = 0.35, PH = 0.9, MAXB = 20;
-const RUN = 6.4, ACC = 48, AIR = 34, JUMP = 13.6, GUP = 28, GDOWN = 44, VMAX = 19;
+const RUN = 6.4, DASH = 9, ACC = 48, AIR = 34, JUMP = 13.6, GUP = 28, GDOWN = 44, VMAX = 19;
 const SOFT = new Set(['#', 'B', 'G', 'X']), SOLID = new Set(['#', 'B', 'G', 'S', 'J', 'F', 'X', 'K']), BLAST = 2.3, SPRING = 19.5;
 
 export class Game {
@@ -21,7 +21,7 @@ export class Game {
     }
     this.total = this.gems.size + this.grid.filter(c => c === 'G').length;
     this.got = 0; this.time = 0; this.miss = 0; this.done = false; this.checked = false; this.ev = [];
-    this.p = { x: this.start.x, y: this.start.y, vx: 0, vy: 0, face: 1, ground: true, coyote: 0, buf: 0, hp: 3, safe: 0, blocks: 3, act: 0, bCool: 0, pCool: 0, dead: 0 };
+    this.p = { x: this.start.x, y: this.start.y, vx: 0, vy: 0, face: 1, ground: true, coyote: 0, buf: 0, hp: 3, safe: 0, blocks: 3, act: 0, bCool: 0, pCool: 0, dead: 0, fast: false };
     this.keep();
   }
   /** やり直す所の街なみを、まるごとおぼえる */
@@ -99,7 +99,7 @@ export class Game {
     p.hp -= all ? p.hp : 1; p.safe = 1.4; p.boost = false;
     if (p.hp <= 0) { p.dead = 0.9; p.vy = all ? 0 : 9; this.miss++; this.ev.push({ t: 'dead' }); } else { p.vy = 7; p.ground = false; this.ev.push({ t: 'hurt' }); }
   }
-  /** i = { left, right, jump, brk, put }（おしている間 true） */
+  /** i = { left, right, jump, brk, put, dash }（おしている間 true） */
   step(i) {
     const p = this.p, o = this.old || {}; this.old = { ...i };
     if (this.done) { this.after = (this.after || 0) + DT; i = {}; } else this.time += DT;
@@ -107,7 +107,8 @@ export class Game {
     this.timers(); if (p.dead) return;
     p.safe = Math.max(0, p.safe - DT); p.act = Math.max(0, p.act - DT); p.bCool -= DT; p.pCool -= DT;
     const dir = (i.right ? 1 : 0) - (i.left ? 1 : 0); if (dir) p.face = dir;
-    const want = dir * RUN, a = (p.ground ? ACC : AIR) * DT; p.vx += Math.max(-a, Math.min(a, want - p.vx));
+    const fast = !!(dir && i.dash); if (fast && !p.fast && p.ground) this.ev.push({ t: 'dash' }); p.fast = fast;
+    const want = dir * (fast ? DASH : RUN), a = (p.ground ? ACC : AIR) * DT; p.vx += Math.max(-a, Math.min(a, want - p.vx));
 
     if (i.brk && (!o.brk || p.bCool <= 0)) {
       const b = this.breakAt(!!o.brk); p.bCool = 0.17;

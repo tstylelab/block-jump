@@ -5,9 +5,12 @@ import { sound } from './sound.js';
 import { VERSION } from './version.js';
 const $ = s => document.querySelector(s), view = new View($('#view')), W = window.BLOCK = { view, sound, mode: 'title', fps: 0 };
 const touch = matchMedia('(pointer: coarse)').matches, held = { left: 0, right: 0, jump: 0, brk: 0, put: 0 }, tap = {};
+// ダッシュ：左右をすばやく2回おして、おしたまま。または Shift をおしながら
+const dash = { dir: '', last: '', at: -9999, shift: false };
+const press = k => { if (k !== 'left' && k !== 'right') return; const t = performance.now(); dash.dir = dash.last === k && t - dash.at < 300 ? k : ''; dash.last = k; dash.at = t; };
 let sects = [], no = 0;
-const TIPS = [[[0, touch ? '◀ ▶ で歩いて、「ジャンプ」でとぶ' : '← → で歩く。スペースでジャンプ'], [1, '星入りブロックは、下から頭でたたこう。むらさきのモコは、ふめる'], [2, `とびこえられない土は「こわす」${touch ? '' : '（X）'}。ブロックがたまるよ`], [4, `広い穴は「おく」${touch ? '' : '（C）'}で橋を作ろう。おしたまま歩くと早い`], [6, '石はこわせない。とんでいる時に「おく」と、足の下に足場ができる'], [7, 'とげとげのモコは、ふめない。とびこえるか、ブロックで止めよう'], [8, 'ブロックが足りない時は、土をほって集めよう']],
-  [[0, 'バネをふむと、高くとべる'], [2, `ばくだんを「こわす」${touch ? '' : '（X）'}と、火がつく。はなれよう。ひび石もこわれる`], [3, 'すな色の床は、のるとくずれる。止まらずに走ろう'], [5, '「パタ」はふめる。ジャンプをおしたままふむと、高くはねる'], [6, 'ばくだんは、下から頭でたたいても火がつく']],
+const TIPS = [[[0, touch ? '◀ ▶ で歩いて、「ジャンプ」でとぶ' : '← → で歩く。スペースでジャンプ'], [1, '星入りブロックは、下から頭でたたこう。むらさきのモコは、ふめる'], [2, `とびこえられない土は「こわす」${touch ? '' : '（X）'}。ブロックがたまるよ`], [3, touch ? '◀ か ▶ をすばやく2回おして、そのままおしていると、ダッシュ！' : '→ をすばやく2回おして、そのままおしていると、ダッシュ！（Shift でも）'], [4, `広い穴は「おく」${touch ? '' : '（C）'}で橋を作ろう。おしたまま歩くと早い`], [6, '石はこわせない。とんでいる時に「おく」と、足の下に足場ができる'], [7, 'とげとげのモコは、ふめない。とびこえるか、ブロックで止めよう'], [8, 'ブロックが足りない時は、土をほって集めよう']],
+  [[0, 'バネをふむと、高くとべる'], [1, 'ダッシュは、左か右をすばやく2回。助走すると、遠くへとべる'], [2, `ばくだんを「こわす」${touch ? '' : '（X）'}と、火がつく。はなれよう。ひび石もこわれる`], [3, 'すな色の床は、のるとくずれる。止まらずに走ろう'], [5, '「パタ」はふめる。ジャンプをおしたままふむと、高くはねる'], [6, 'ばくだんは、下から頭でたたいても火がつく']],
   [[0, 'いよいよ、さいごのコース！'], [1, 'くずれる床から、くずれる床へとぼう'], [3, 'バネのいきおいで、大きな穴をこえよう'], [6, 'トゲの上にも、ブロックを置けるよ']]];
 // 記録：コースごとに、早さ（t）とメダル3つ（m＝ゴール・星ぜんぶ・ミスなし）。前の版の記録も引きつぐ
 const rec = (() => { let a; try { a = JSON.parse(localStorage.getItem('blockjump-save')); } catch { /* こわれていたら、新しく作る */ } if (!Array.isArray(a)) a = []; const b = Number(localStorage.getItem('blockjump-best')); a = COURSES.map((_, i) => ({ t: Number(a[i]?.t) || (i ? 0 : b || 0), m: [0, 1, 2].map(k => (a[i]?.m?.[k] ? 1 : 0)) })); if (a[0].t) a[0].m[0] = 1; return a; })();
@@ -20,8 +23,8 @@ function show(mode) {
   W.mode = mode; const play = mode === 'play'; $('#hud').hidden = mode === 'title'; $('#pad').hidden = !play || !touch; if (!play) { $('#tip').hidden = true; tipOff = 0; for (const k in held) held[k] = 0; document.querySelectorAll('#pad .on').forEach(b => b.classList.remove('on')); }
   const g = W.g, btn = (id, t, m) => `<button data-do="${id}"${m ? ' class="main"' : ''}>${t}</button>`;
   const un = rec.findIndex((q, i) => open(i) && !q.m[0]), next = un < 0 ? no : un;
-  $('#card').innerHTML = mode === 'title' ? `<div class="box"><h1>ブロックジャンプ</h1><p>ブロックをこわして集めて、置いて道を作ろう。鐘までたどりつけばゴール。</p>${W.newer ? btn('renew', '新しい版にする', 1) : ''}${COURSES.map((C, i) => `<button data-do="c${i}" class="course${i === next && !W.newer ? ' main' : ''}"${open(i) ? '' : ' disabled'}><span>${i + 1}　${C.name}</span>${open(i) ? `<small>${rec[i].t ? rec[i].t.toFixed(1) + '秒' : ''}</small>${medals(rec[i].m)}` : '<small>前のコースをゴールすると開く</small>'}</button>`).join('')}${W.install ? btn('install', 'ホーム画面にアプリとして入れる') : ''}<p class="ver">版：${VERSION}</p></div>`
-    : mode === 'pause' ? `<div class="box"><h1>ひとやすみ</h1>${btn('back', 'つづける', 1)}${btn('retry', g.checked ? '中間からやり直す' : 'やり直す')}${btn('start', 'はじめから')}${btn('mute', sound.on ? '音を消す' : '音を出す')}${btn('title', 'タイトルへもどる')}</div>`
+  $('#card').innerHTML = mode === 'title' ? `<div class="box"><h1>マリブラクラフト</h1><p>ブロックをこわして集めて、置いて道を作ろう。鐘までたどりつけばゴール。</p>${W.newer ? btn('renew', '新しい版にする', 1) : ''}${COURSES.map((C, i) => `<button data-do="c${i}" class="course${i === next && !W.newer ? ' main' : ''}"${open(i) ? '' : ' disabled'}><span>${i + 1}　${C.name}</span>${open(i) ? `<small>${rec[i].t ? rec[i].t.toFixed(1) + '秒' : ''}</small>${medals(rec[i].m)}` : `<small>${i}をゴールすると開く</small>`}</button>`).join('')}${W.install ? btn('install', 'ホーム画面にアプリとして入れる') : ''}<p class="ver">版：${VERSION}</p></div>`
+    : mode === 'pause' ? `<div class="box"><h1>ひとやすみ</h1><p>ダッシュ：左か右をすばやく2回おして、そのまま${touch ? '' : '（Shift でも）'}</p>${btn('back', 'つづける', 1)}${btn('retry', g.checked ? '中間からやり直す' : 'やり直す')}${btn('start', 'はじめから')}${btn('mute', sound.on ? '音を消す' : '音を出す')}${btn('title', 'タイトルへもどる')}</div>`
       : mode === 'end' ? `<div class="box"><h1>ゴール！</h1><ul class="won">${['ゴールした', '星をぜんぶ集めた', 'ミスなし'].map((t, k) => `<li class="${W.won[k] ? '' : 'off'}"><i></i>${t}</li>`).join('')}</ul>${W.fresh ? '<p>いちばん早い記録が出た！</p>' : ''}<dl><dt>時間</dt><dd>${g.time.toFixed(1)}秒</dd><dt>星</dt><dd>${g.got} / ${g.total}</dd><dt>ミス</dt><dd>${g.miss}回</dd></dl>${no + 1 < COURSES.length ? btn('c' + (no + 1), '次のコースへ', 1) : '<p>全部のコースをゴールした！</p>'}${btn('start', 'もう一度', no + 1 >= COURSES.length)}${btn('title', 'タイトルへもどる')}</div>` : '';
   if (!touch) $('#card button.main')?.focus();
 }
@@ -29,14 +32,14 @@ $('#card').addEventListener('click', e => { const d = e.target.closest('[data-do
 $('#menu').addEventListener('click', () => { if (W.mode === 'play') show('pause'); else if (W.mode === 'pause') show('play'); });
 
 const KEY = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'jump', KeyW: 'jump', Space: 'jump', KeyZ: 'jump', KeyX: 'brk', KeyJ: 'brk', KeyC: 'put', KeyK: 'put' };
-addEventListener('keydown', e => { if (e.code === 'Escape' && !e.repeat) $('#menu').click(); const k = KEY[e.code]; if (!k || W.mode !== 'play') return; e.preventDefault(); sound.wake(); if (!e.repeat) { held[k]++; tap[k] = 1; } });
-addEventListener('keyup', e => { const k = KEY[e.code]; if (k) held[k] = 0; });
-addEventListener('blur', () => { for (const k in held) held[k] = 0; if (W.mode === 'play') show('pause'); });
+addEventListener('keydown', e => { dash.shift = e.shiftKey; if (e.code === 'Escape' && !e.repeat) $('#menu').click(); const k = KEY[e.code]; if (!k || W.mode !== 'play') return; e.preventDefault(); sound.wake(); if (!e.repeat) { held[k]++; tap[k] = 1; press(k); } });
+addEventListener('keyup', e => { dash.shift = e.shiftKey; const k = KEY[e.code]; if (k) held[k] = 0; });
+addEventListener('blur', () => { dash.shift = false; dash.dir = ''; for (const k in held) held[k] = 0; if (W.mode === 'play') show('pause'); });
 document.addEventListener('visibilitychange', () => { if (document.hidden && W.mode === 'play') show('pause'); });
 // 指をすべらせて、左右やボタンを切りかえられる
 const fingers = new Map(), under = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('#pad [data-k]')?.dataset.k;
 const paint = () => { for (const k in held) held[k] = 0; for (const k of fingers.values()) if (k) held[k] = 1; document.querySelectorAll('#pad button').forEach(b => b.classList.toggle('on', !!held[b.dataset.k])); };
-$('#pad').addEventListener('pointerdown', e => { const k = under(e); if (!k) return; e.preventDefault(); if (e.target.hasPointerCapture?.(e.pointerId)) e.target.releasePointerCapture(e.pointerId); sound.wake(); fingers.set(e.pointerId, k); tap[k] = 1; paint(); });
+$('#pad').addEventListener('pointerdown', e => { const k = under(e); if (!k) return; e.preventDefault(); if (e.target.hasPointerCapture?.(e.pointerId)) e.target.releasePointerCapture(e.pointerId); sound.wake(); fingers.set(e.pointerId, k); tap[k] = 1; press(k); paint(); });
 addEventListener('pointermove', e => { if (!fingers.has(e.pointerId)) return; const k = under(e); if (k && k !== fingers.get(e.pointerId)) { fingers.set(e.pointerId, k); tap[k] = 1; paint(); } });
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (fingers.delete(e.pointerId)) paint(); });
 addEventListener('contextmenu', e => e.preventDefault());
@@ -53,11 +56,11 @@ W.tick = (dt, input) => { // input は、動作確認で自動そうじゅうす
   if (W.mode === 'play' || (W.mode === 'end' && g.done)) {
     acc = Math.min(acc + dt, 0.1);
     while (acc >= DT) {
-      acc -= DT; g.prev = { x: g.p.x, y: g.p.y }; const i = {}; for (const k in held) { i[k] = held[k] > 0 || !!tap[k]; tap[k] = 0; } g.step(input ? input(g) : i);
+      acc -= DT; g.prev = { x: g.p.x, y: g.p.y }; const i = {}; for (const k in held) { i[k] = held[k] > 0 || !!tap[k]; tap[k] = 0; } if (dash.dir && !i[dash.dir]) dash.dir = ''; i.dash = dash.shift || !!dash.dir; g.step(input ? input(g) : i);
       for (const e of g.ev.splice(0)) { view.event(e); sound.play(e); if (e.t === 'retry') g.prev = null; if (e.t === 'no' && e.empty) { text('#tip', 'ブロックがない。土や木ばこをこわして集めよう'); $('#tip').hidden = false; tipOff = g.time + 3; } if (e.t === 'check') { text('#tip', '中間に着いた。次からは、ここからやり直せるよ'); $('#tip').hidden = false; tipOff = g.time + 4; } }
       if (W.mode === 'play' && g.done && g.after > 1.6) { const q = rec[no]; W.fresh = !q.t || g.time < q.t; if (W.fresh) q.t = g.time; W.won = [1, g.got >= g.total ? 1 : 0, g.miss ? 0 : 1]; q.m = q.m.map((v, k) => v || W.won[k]); try { localStorage.setItem('blockjump-save', JSON.stringify(rec)); } catch { /* 残せなくても遊べる */ } show('end'); }
     }
-    hud(g);
+    hud(g); if (W.rush !== g.p.fast) { W.rush = g.p.fast; $('#pad').classList.toggle('rush', W.rush); }
   }
   view.draw(W.mode === 'play' ? acc / DT : 1, dt, W.mode === 'play' && !g.done);
 };

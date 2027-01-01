@@ -107,7 +107,7 @@ export class View {
     const p = this.g.p;
     if (e.t === 'break') { this.burst(e.x + 0.5, e.y + 0.5, e.c, 9); this.shake = 0.06; } else if (e.t === 'gem') this.burst(e.x + 0.5, e.y + 0.6, 'star', 6); else if (e.t === 'stomp' || e.t === 'foe') this.burst(e.x, e.y + 0.4, 'foe', 10);
     else if (e.t === 'boom') { this.burst(e.x + 0.5, e.y + 0.5, 'boom', 46); this.shake = 0.3; } else if (e.t === 'crumble') this.burst(e.x + 0.5, e.y + 0.4, 'F', 8); else if (e.t === 'crack') this.burst(e.x + 0.5, e.y + 0.9, 'F', 3); else if (e.t === 'spring') this.burst(e.x + 0.5, e.y + 1, 'party', 5); else if (e.t === 'heart') this.burst(e.x + 0.5, e.y + 0.5, 'heart', 8);
-    else if (e.t === 'hurt' || e.t === 'dead') this.shake = 0.2; else if (e.t === 'put') this.pop = { x: e.x, y: e.y, t: 0.1 }; else if (e.t === 'check') this.burst(p.x, p.y + 1.5, 'party', 24); else if (e.t === 'goal') this.burst(p.x, p.y + 2, 'party', 60); else if (e.t === 'retry') this.cx = p.x + 4;
+    else if (e.t === 'hurt' || e.t === 'dead') this.shake = 0.2; else if (e.t === 'put') this.pop = { x: e.x, y: e.y, t: 0.1 }; else if (e.t === 'check') this.burst(p.x, p.y + 1.5, 'party', 24); else if (e.t === 'goal') this.burst(p.x, p.y + 2, 'party', 60); else if (e.t === 'dash') this.burst(p.x - p.face * 0.4, p.y + 0.1, '#', 4); else if (e.t === 'retry') this.cx = p.x + 4;
   }
   resize() {
     const w = innerWidth, h = innerHeight, c = this.cam; this.r.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5)); this.r.setSize(w, h, false); c.aspect = w / h;
@@ -120,8 +120,9 @@ export class View {
     const o = g.prev || p, x = o.x + (p.x - o.x) * a, y = o.y + (p.y - o.y) * a, h = this.h;
     h.position.set(x, y, 0); this.turn = (this.turn ?? 0) + ((p.face > 0 ? -0.42 : Math.PI + 0.42) - (this.turn ?? 0)) * Math.min(1, dt * 16); h.rotation.y = this.turn;
     h.visible = !(p.safe > 0 && !p.dead && Math.floor(this.t * 14) % 2); h.rotation.z = p.dead ? this.t * 7 : 0;
-    const run = Math.min(1, Math.abs(p.vx) / 6), sw = Math.sin(this.t * 17) * run * (p.ground ? 0.9 : 0); this.legs[0].rotation.z = p.ground ? sw : 0.6; this.legs[1].rotation.z = p.ground ? -sw : -0.5; this.arms[1].rotation.z = p.ground ? sw : 2.2;
-    this.arms[0].rotation.z = p.act > 0 ? 2.5 - (0.16 - p.act) * 16 : p.ground ? 0.3 - sw * 0.5 : 0.8; this.hBody.position.y = p.ground ? Math.abs(Math.sin(this.t * 17)) * 0.05 * run : 0;
+    const rush = Math.abs(p.vx) > 7; this.step = (this.step ?? 0) + dt * (rush ? 25 : 17); if (rush && p.ground && playing && (this.dust = (this.dust ?? 0) - dt) <= 0) { this.dust = 0.11; this.burst(p.x - p.face * 0.4, p.y + 0.05, '#', 1); }
+    const run = Math.min(1, Math.abs(p.vx) / 6), sw = Math.sin(this.step) * run * (p.ground ? 0.9 : 0); this.legs[0].rotation.z = p.ground ? sw : 0.6; this.legs[1].rotation.z = p.ground ? -sw : -0.5; this.arms[1].rotation.z = p.ground ? sw : 2.2;
+    this.arms[0].rotation.z = p.act > 0 ? 2.5 - (0.16 - p.act) * 16 : p.ground ? 0.3 - sw * 0.5 : 0.8; this.hBody.position.y = p.ground ? Math.abs(Math.sin(this.step)) * 0.05 * run : 0; this.hBody.rotation.z = rush && p.ground ? -0.16 : 0;
     const st = p.ground ? 1 : 1 + Math.min(0.12, Math.abs(p.vy) * 0.01); this.hBody.scale.set(1 / st, st * PH / 0.99, 1);
     const live = new Set(g.foes); for (const [f, m] of this.foeM) if (!live.has(f)) { this.scene.remove(m); this.foeM.delete(f); }
     for (const f of g.foes) { let m = this.foeM.get(f); if (!m) { m = this.foe(f.kind); this.foeM.set(f, m); this.scene.add(m); } m.position.set(f.x, f.y, 0); m.scale.y = f.dead ? 0.22 : 1 + 0.05 * Math.sin(this.t * 9 + f.x); m.rotation.y = f.vx < 0 ? -0.35 : 0.35; m.visible = f.y > -4; if (m.wings) m.wings.forEach((q, j) => { q.rotation.z = (j ? 1 : -1) * Math.sin(this.t * 16) * 0.6; }); }
@@ -131,7 +132,7 @@ export class View {
     this.bit = this.bit.filter(b => (b.t -= dt) > 0); Q.identity(); this.col ??= new T.Color(); this.bit.forEach((b, j) => { b.vy -= 20 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; const s = Math.min(1, b.t * 4); this.bits.setMatrixAt(j, M.compose(V.set(b.x, b.y, b.z), Q, S.set(s, s, s))); this.bits.setColorAt(j, this.col.set(b.c)); }); this.bits.count = this.bit.length; this.bits.instanceMatrix.needsUpdate = true; this.bits.instanceColor.needsUpdate = true;
     const b = playing && !p.dead && g.breakAt(), u = playing && !p.dead && p.blocks > 0 && g.placeAt(); this.aim.visible = !!b; if (b) this.aim.position.set(b.x + 0.5, b.y + 0.5, 0); this.ghost.visible = !!u && p.ground; if (u) this.ghost.position.set(u.x + 0.5, u.y + 0.5, 0);
     this.flag.material.color.set(g.checked ? '#f2b71f' : '#9aa3b5'); this.flag.rotation.y = 0.2 * Math.sin(this.t * 3); this.bell.rotation.z = g.done ? 0.5 * Math.sin(this.t * 9) : 0.04 * Math.sin(this.t * 1.5);
-    const half = Math.tan(this.cam.fov * Math.PI / 360) * this.dist * this.cam.aspect, want = Math.max(half - 0.5, Math.min(g.W - half + 0.5, x + (p.face > 0 ? 2.2 : -0.6))); this.cx += (want - this.cx) * Math.min(1, dt * 5); this.cx = Math.max(half - 0.5, Math.min(g.W - half + 0.5, this.cx)); this.shake = Math.max(0, this.shake - dt); const j = this.shake * (Math.random() - 0.5);
+    const half = Math.tan(this.cam.fov * Math.PI / 360) * this.dist * this.cam.aspect, want = Math.max(half - 0.5, Math.min(g.W - half + 0.5, x + (p.face > 0 ? (rush ? 3.4 : 2.2) : rush ? -1.8 : -0.6))); this.cx += (want - this.cx) * Math.min(1, dt * 5); this.cx = Math.max(half - 0.5, Math.min(g.W - half + 0.5, this.cx)); this.shake = Math.max(0, this.shake - dt); const j = this.shake * (Math.random() - 0.5);
     const cy = 5.6 - this.low + Math.max(0, y - 7) * 0.5; this.cy = (this.cy ?? cy) + (cy - (this.cy ?? cy)) * Math.min(1, dt * 4);
     this.cam.position.set(this.cx + j, this.cy + 2.6 + j, this.dist); this.cam.lookAt(this.cx + j, this.cy, 0); this.sun.target.position.set(this.cx, 4, 0); this.sun.position.set(this.cx - 9, 22, 15);
     this.r.render(this.scene, this.cam);
