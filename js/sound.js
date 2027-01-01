@@ -1,11 +1,28 @@
 // 音。木のおもちゃのブロックの音（Sunoで、このゲーム用に作った）。1つの場面に2つずつあり、かわりばんこに鳴る。
 // ほかの場面は、同じ音の高さを変えて使う
+import { chara } from './chara.js';
 let ctx, out, on = localStorage.getItem('blockjump-mute') !== '1'; const buf = {}, turn = {};
 // BGM：初めから鳴らし、[くり返しの頭, 終わり]（秒）の間をくり返す
 const LOOPS = { hill: [11.0411, 52.5486], cave: [20.1549, 64.5948], sky: [9.1022, 37.7174], boss: [19.6673, 71.5043] }, tunes = {}, BGM = 0.34;
 let now = null, want = '', turnNo = 0; // now＝今鳴っている曲 { k, src, g, t0 }
 const spot = {}; // 止めた所。つづきから鳴らすため
 const KINDS = ['jump', 'break', 'put', 'gem', 'stomp', 'boom', 'miss', 'goal'];
+/** ジャンプの音。番号は chara.js の voice。ac と先（to）を受けとるので、テストでも使える */
+const RIFF = [0, 3, 5, 7, 10, 12, 10, 7, 5, 3]; let riff = 0;
+export function voice(ac, to, n, t = ac.currentTime) {
+  const note = (type, v, d, pts, at = 0, cut = 0) => { const o = ac.createOscillator(), g = ac.createGain(), a = t + at; o.type = type; pts.forEach(([k, f], j) => (j ? o.frequency.exponentialRampToValueAtTime(f, a + k * d) : o.frequency.setValueAtTime(f, a))); g.gain.setValueAtTime(0.0001, a); g.gain.exponentialRampToValueAtTime(v, a + 0.012); g.gain.setValueAtTime(v, a + d * 0.55); g.gain.exponentialRampToValueAtTime(0.0001, a + d); let e = o; if (cut) { const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = cut; f.Q.value = 1.2; o.connect(f); e = f; } e.connect(g).connect(to); o.start(a); o.stop(a + d + 0.02); return o; };
+  if (n === 1) note('square', 0.16, 0.13, [[0, 660], [0.4, 990], [1, 1480]]);
+  else if (n === 2) { const o = note('triangle', 0.36, 0.5, [[0, 130], [0.35, 420], [1, 210]]), l = ac.createOscillator(), g = ac.createGain(); l.frequency.value = 17; g.gain.value = 45; l.connect(g).connect(o.frequency); l.start(t); l.stop(t + 0.52); }
+  else if (n === 3) note('sine', 0.36, 0.2, [[0, 260], [0.35, 130], [1, 620]]);
+  else if (n === 4) note('sawtooth', 0.7, 0.36, [[0, 520], [0.3, 900], [1, 560]], 0, 1300);
+  else if (n === 5) for (const k of [0, 1]) for (let j = 0; j < 4; j++) note('sawtooth', 0.7, 0.035, [[0, 330 + k * 90], [1, 250 + k * 90]], k * 0.19 + j * 0.036, 850);
+  else if (n === 6) [440, 880, 587].forEach((f, j) => note('square', 0.14, 0.07, [[0, f], [1, f]], j * 0.07));
+  else if (n === 7) { const d = 0.24 + Math.random() * 0.16, o = note('sawtooth', 0.9, d, [[0, 125], [0.5, 82], [1, 105]], 0, 330), l = ac.createOscillator(), g = ac.createGain(); l.type = 'square'; l.frequency.value = 27; g.gain.value = 22; l.connect(g).connect(o.frequency); l.start(t); l.stop(t + d); }
+  else if (n === 8) { // 弦をはじいた音。とぶたびに、ブルースの音階を1つずつ進む
+    const f = 220 * 2 ** (RIFF[riff++ % RIFF.length] / 12), sr = ac.sampleRate, len = Math.floor(sr * 0.7), b = ac.createBuffer(1, len, sr), a = b.getChannelData(0), N = Math.round(sr / f); for (let i = 0; i < N; i++) a[i] = Math.random() * 2 - 1; for (let i = N; i < len; i++) a[i] = 0.498 * (a[i - N] + a[Math.max(0, i - N - 1)]); for (let i = 0; i < len; i++) a[i] = Math.tanh(a[i] * 2.2) * Math.min(1, (len - i) / (sr * 0.15));
+    const q = ac.createBufferSource(), l = ac.createBiquadFilter(), g = ac.createGain(); q.buffer = b; l.type = 'lowpass'; l.frequency.value = 2600; g.gain.value = 0.5; q.connect(l).connect(g).connect(to); q.start(t);
+  }
+}
 export const sound = {
   get on() { return on; },
   toggle() { on = !on; localStorage.setItem('blockjump-mute', on ? '0' : '1'); if (out) out.gain.value = on ? 0.5 : 0; },
@@ -43,7 +60,7 @@ export const sound = {
   },
   play(e) {
     switch (e.t) {
-      case 'jump': return this.hit('jump', 0.45);
+      case 'jump': return chara.voice ? ctx && voice(ctx, out, chara.voice) : this.hit('jump', 0.45);
       case 'break': return this.hit('break', 0.9, e.c === 'B' ? 1.15 : 0.95);
       case 'put': return this.hit('put', 1);
       case 'gem': return this.hit('gem', 0.5);

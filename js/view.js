@@ -2,7 +2,8 @@
 import * as T from 'three';
 import { H } from './stage.js';
 import { PH } from './core.js';
-import { chara, color } from './chara.js';
+import { chara } from './chara.js';
+import { build, free } from './body.js';
 import { Deco } from './deco.js';
 
 const rnd = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
@@ -49,33 +50,37 @@ export class View {
     const bomb = pix(31, (p) => { p(0, 0, '#3a3f55', 16, 16); p(0, 0, '#2a2e40', 16, 2); p(0, 14, '#2a2e40', 16, 2); p(0, 6, '#f2b71f', 16, 4); for (let x = 0; x < 16; x += 4) p(x, 6, '#20304f', 2, 4); p(7, 2, '#ff7a5c', 2, 3); });
     this.kinds = { J: spring, F: crumb, L: pix(37, (p, R) => { noise(['#d9503f', '#cf4838'], 4)(p, R); p(0, 0, '#8a2f26', 16, 2); p(0, 14, '#8a2f26', 16, 2); p(6, 5, '#f2b71f', 4, 4); p(7, 9, '#f2b71f', 2, 3); }), K: crack, X: bomb, I: ice, grass: this.turf(), dirt, S: rock, B: wood, G: ore };
     this.cube = new T.BoxGeometry(1, 1, 1);
-    this.bitCol = { '#': ['#9a6240', '#7fb04a'], B: ['#c08a4a', '#7d5226'], G: ['#ffd75a', '#5b4f86'], X: ['#3a3f55', '#f2b71f'], K: ['#8d8a86', '#6b6865'], F: ['#d8bd86', '#9c8150'], ice: ['#eafaff', '#a9dcf2', '#6fb0d4'], water: ['#5fb4f5', '#eafaff'], fire: ['#ff7a3c', '#ffd05a', '#fff3b8'], boom: ['#ff7a5c', '#ffd75a', '#fff3b8', '#8d8a86'], heart: ['#ff7a5c', '#fdf6e6'], star: ['#ffd75a', '#fff3b8'], foe: ['#7a5bb0', '#9d80cf'], party: ['#ffd75a', '#d9503f', '#3b86c9', '#7fb04a', '#fdf6e6'] };
+    this.bitCol = { '#': ['#9a6240', '#7fb04a'], B: ['#c08a4a', '#7d5226'], G: ['#ffd75a', '#5b4f86'], X: ['#3a3f55', '#f2b71f'], K: ['#8d8a86', '#6b6865'], F: ['#d8bd86', '#9c8150'], ice: ['#eafaff', '#a9dcf2', '#6fb0d4'], water: ['#5fb4f5', '#eafaff'], fire: ['#ff7a3c', '#ffd05a', '#fff3b8'], boom: ['#ff7a5c', '#ffd75a', '#fff3b8', '#8d8a86'], heart: ['#ff7a5c', '#fdf6e6'], star: ['#ffd75a', '#fff3b8'], foe: ['#7a5bb0', '#9d80cf'], t1: ['#ffd75a', '#fff3b8'], t2: ['#ff5c7a', '#ffb0c4'], t3: ['#bfeaff', '#eafaff', '#8fd0f5'], t4: ['#ff5c5c', '#ffb03c', '#ffe04a', '#7fd06a', '#5aa0f0', '#a07ae0'], t5: ['#ff7a3c', '#ffd05a'], t6: ['#ffb7d0', '#ffd9e6'], t7: ['#ffffff', '#dff3ff'], party: ['#ffd75a', '#d9503f', '#3b86c9', '#7fb04a', '#fdf6e6'] };
   }
-  /** 主人公：レインコートの子。えらんだ色と形で作る */
+  /** 主人公：えらんだ物を組み合わせて作る（形は body.js） */
   hero() {
-    if (this.h) { this.scene.remove(this.h); this.h.traverse(o => o.material?.dispose()); }
-    const c = color('coat'), h = this.h = new T.Group(), coat = this.coat = mat(c), coat2 = mat(new T.Color(c).multiplyScalar(0.8)), skin = mat(color('skin')), navy = mat(color('pants')), eye = mat('#20304f'), red = mat(chara.coat === 1 ? '#fdf6e6' : '#d9503f'), gold = mat('#f2b71f'), cream = mat('#fdf6e6'), pink = mat('#f08fb0');
-    const body = this.hBody = new T.Group(); h.add(body);
-    body.add(box(0.44, 0.3, 0.34, coat, 0, 0.34, 0), box(0.46, 0.07, 0.36, red, 0, 0.485, 0));
-    const head = this.hHead = new T.Group(); head.position.y = 0.52; body.add(head);
-    head.add(box(0.56, 0.44, 0.5, coat, -0.02, 0.21, 0), box(0.06, 0.32, 0.4, skin, 0.27, 0.2, 0), box(0.36, 0.3, 0.05, skin, 0.08, 0.19, 0.25), box(0.6, 0.06, 0.54, coat2, 0.02, 0.42, 0));
-    // 顔は、前と横の2か所に同じ物をつける。d は手前にどれだけ出すか
-    this.eyes = []; const face = (at, y, w, t, m, d = 0) => { const q = [box(w, t, 0.02, m, 0.115 + at, y, 0.285 + d), box(0.02, t, w, m, 0.305 + d, y, at * 1.2)]; head.add(...q); if (m === eye) this.eyes.push(...q); };
-    for (const s of [-0.075, 0.075]) {
-      if (chara.face === 1) face(s, 0.22, 0.1, 0.035, eye); else if (chara.face === 2) { face(s, 0.18, 0.07, 0.09, eye); face(s, 0.26, 0.11, 0.03, eye); }
-      else if (chara.face === 3) { face(s, 0.2, 0.135, 0.14, eye); face(s, 0.2, 0.095, 0.1, cream, 0.008); face(s, 0.19, 0.045, 0.07, eye, 0.016); } else face(s, 0.2, 0.07, 0.12, eye);
-    }
-    if (chara.face === 1) face(0, 0.1, 0.1, 0.04, mat('#b5483a'));
-    for (const s of [-1, 1]) {
-      if (chara.hat === 1) head.add(box(0.1, 0.38, 0.13, coat, -0.04, 0.63, s * 0.14), box(0.02, 0.28, 0.06, pink, 0.02, 0.62, s * 0.14));
-      else if (chara.hat === 2) head.add(box(0.12, 0.1, 0.18, coat, 0, 0.49, s * 0.16), box(0.12, 0.09, 0.09, coat, 0, 0.58, s * 0.18), box(0.02, 0.08, 0.08, pink, 0.065, 0.5, s * 0.16));
-      else if (chara.hat === 3) head.add(box(0.12, 0.12, 0.12, cream, 0, 0.5, s * 0.17), box(0.07, 0.14, 0.07, cream, 0.02, 0.62, s * 0.19));
-      else if (chara.hat === 4) head.add(box(0.1, 0.2, 0.16, pink, 0.04, 0.54, s * 0.15), box(0.1, 0.1, 0.1, pink, 0.04, 0.54, s * 0.05));
-      else if (chara.hat === 5) { head.add(box(0.44, 0.1, 0.05, gold, 0, 0.49, s * 0.19), box(0.05, 0.1, 0.42, gold, s * 0.2, 0.49, 0)); for (const t of [-1, 1]) head.add(box(0.08, 0.12, 0.08, gold, t * 0.18, 0.59, s * 0.17)); }
-    }
-    const limb = (w, l, m, x, y, z) => { const g = new T.Group(); g.position.set(x, y, z); g.add(box(w, l, w, m, 0, -l / 2, 0)); return g; };
-    this.legs = [limb(0.17, 0.2, navy, 0, 0.2, 0.1), limb(0.17, 0.2, navy, 0, 0.2, -0.1)]; this.arms = [limb(0.13, 0.26, coat2, 0, 0.47, 0.23), limb(0.13, 0.26, coat2, 0, 0.47, -0.23)]; body.add(...this.legs, ...this.arms);
-    const ham = new T.Group(); ham.position.y = -0.25; ham.add(box(0.36, 0.05, 0.05, mat('#7d5226'), 0.16, 0, 0), box(0.14, 0.26, 0.17, mat('#8b95ad'), 0.36, 0, 0)); this.arms[0].add(ham); this.scene.add(h);
+    if (this.h) { this.scene.remove(this.h); free(this.h); }
+    const q = this.me = build(chara); this.h = q.h; this.hBody = q.body; this.legs = q.legs; this.arms = q.arms; this.eyes = q.eyes; this.scene.add(q.h);
+  }
+  /** えらぶ画面の小さな絵。本物の画面のすみに1つずつかいて、写しとる（次の1コマで上からかき直されるので、見えない） */
+  thumb(k, n) {
+    const id = `${k}${n}`, keep = this.pics ??= new Map(); if (keep.has(id)) return keep.get(id);
+    const base = { kind: 0, face: 0, hat: 0, back: 0, tool: 0, form: 0, coat: 0, pants: 0, skin: 0, [k]: n }, q = build(base), px = 76, r = this.r, pr = r.getPixelRatio(), s = this.booth ??= (() => { const s = new T.Scene(), l = new T.DirectionalLight('#fff6e0', 2.4); l.position.set(3, 5, 6); s.background = new T.Color('#cfe3ee'); s.add(new T.HemisphereLight('#ffffff', '#c8a890', 2.1), l); return s; })();
+    for (const f of q.spin) f(0.4, { run: 0, air: false, rush: false, act: false }); q.h.rotation.y = k === 'back' ? 0.9 : k === 'tool' ? 0 : -0.6; if (k === 'tool') { q.body.children.forEach(o => { o.visible = o === q.arms[0]; }); q.arms[0].children[0].visible = false; q.arms[0].rotation.z = 0.5; } q.body.scale.set(...q.form); s.add(q.h);
+    const [x, y, d] = { kind: [0, 0.55, 2.9], face: [0.08, 0.76, 1.7], hat: [0, 0.98, 2.5], back: [-0.05, 0.56, 2.9], tool: [0.4, 0.36, 2.1], form: [0, 0.6, 3.2] }[k], c = this.eyeCam ??= new T.PerspectiveCamera(28, 1, 0.1, 20); c.position.set(x, y + 0.25 + (id === 'hat22' ? 0.2 : 0), d * (id === 'hat22' ? 1.5 : id === 'hat7' ? 1.2 : k === 'tool' ? 1.12 : 1)); c.lookAt(x, y, 0);
+    const sh = r.shadowMap.enabled; r.shadowMap.autoUpdate = false; r.setViewport(0, 0, px, px); r.setScissor(0, 0, px, px); r.setScissorTest(true); r.render(s, c); r.setScissorTest(false); r.setViewport(0, 0, innerWidth, innerHeight); r.shadowMap.autoUpdate = sh;
+    const e = document.createElement('canvas'), w = Math.floor(px * pr); e.width = e.height = px * 1.5; e.getContext('2d').drawImage(r.domElement, 0, r.domElement.height - w, w, w, 0, 0, e.width, e.height); s.remove(q.h); free(q.h);
+    const u = e.toDataURL(); keep.set(id, u); return u;
+  }
+  /** えらんだ時に、主人公がやって見せる */
+  show(k) { this.demo = { k, t: k === 'dance' ? 3.2 : k === 'trail' ? 1.6 : 0.5 }; if (k !== 'dance' && k !== 'trail') this.squash = 0.18; }
+  /** おどり。n は番号。体の箱だけを動かす（足もとが回転の中心なので、回す時は持ち上げる） */
+  dance(n, h) {
+    const t = this.t, b = this.hBody, [A, B] = this.arms, flip = a => { b.rotation.z = a; b.position.x = 0.5 * Math.sin(a); b.position.y = 0.5 * (1 - Math.cos(a)); };
+    A.rotation.z = B.rotation.z = 2.7;
+    if (n === 0) h.position.y += Math.abs(Math.sin(t * 8)) * 0.55;
+    else if (n === 1) { b.rotation.y = t * 11; A.rotation.x = -1.3; B.rotation.x = 1.3; A.rotation.z = B.rotation.z = 0; }
+    else if (n === 2) { const k = Math.floor(t * 4); A.rotation.z = [0, 1.6, 2.9, 1.6][k % 4]; B.rotation.z = [2.9, 1.6, 0, 1.6][k % 4]; b.rotation.y = [0, 0.5, 0, -0.5][k % 4]; b.position.y = k % 2 ? 0 : 0.06; }
+    else if (n === 3) { flip(-t * 7); b.position.y += Math.abs(Math.sin(t * 3.5)) * 0.35; }
+    else if (n === 4) { flip(Math.PI); b.position.y += 0.1; b.rotation.y = t * 13; this.legs[0].rotation.z = 0.8; this.legs[1].rotation.z = -0.8; }
+    else if (n === 5) { b.rotation.x = Math.sin(t * 6) * 0.35; A.rotation.z = 2.4 + Math.sin(t * 6) * 0.6; B.rotation.z = 2.4 - Math.sin(t * 6) * 0.6; }
+    else if (n === 6) { const k = 1 + 0.42 * Math.sin(t * 9); b.scale.y *= k; b.scale.x /= Math.sqrt(k); b.scale.z /= Math.sqrt(k); }
+    else { const k = t % 1.1 / 1.1; h.position.y += 4 * k * (1 - k) * (this.near ? 0.6 : 1.7); b.rotation.y = k * Math.PI * 2; }
   }
   foe(kind, f = {}) {
     if (kind === 'f') { // パタ：羽をぱたぱたする
@@ -129,6 +134,8 @@ export class View {
     for (const k in n) { this.lay[k].count = n[k]; this.lay[k].instanceMatrix.needsUpdate = this.lay[k].instanceColor.needsUpdate = true; } this.spikeM.count = sp; this.spikeM.instanceMatrix.needsUpdate = true;
   }
   burst(x, y, kind, n = 8, z = 0) { const c = this.bitCol[kind] || this.bitCol['#']; for (let i = 0; i < n; i++) this.bit.push({ x: x + Math.random() * 0.8 - 0.4, y: y + Math.random() * 0.8 - 0.4, z: z + 0.4, vx: Math.random() * 7 - 3.5, vy: 2 + Math.random() * 5, vz: Math.random() * 3, t: 0.5 + Math.random() * 0.35, c: c[i % c.length] }); if (this.bit.length > 140) this.bit.splice(0, this.bit.length - 140); }
+  /** 走ったあと。あわ・花びら・雪は、ふわふわ */
+  trail(x, y, back, n = 1) { const k = chara.trail; if (!k) return this.burst(x - back * 0.4, y + 0.05, '#', n); for (let j = 0; j < n; j++) { const c = this.bitCol[`t${k}`], soft = k === 3 || k > 5; this.step7 = (this.step7 || 0) + 1; this.bit.push({ x: x - back * 0.4, y: y + 0.1 + Math.random() * 0.5, z: 0.35, vx: -back * Math.random() * 1.5, vy: soft ? 0.7 : 1.6 + Math.random() * 2, vz: Math.random(), g: soft ? 0.5 : k === 5 ? -4 : 6, t: soft ? 0.9 : 0.55, c: c[this.step7 % c.length] }); } if (this.bit.length > 140) this.bit.splice(0, this.bit.length - 140); }
   event(e) {
     const p = this.g.p;
     if (e.t === 'land') { this.squash = 0.3; this.burst(p.x, p.y + 0.05, 'F', 5); } else if (e.t === 'jump') { this.squash = -0.2; this.burst(p.x, p.y + 0.05, 'F', 3); } else if (e.t === 'ice') this.burst(e.x, e.y + 0.3, 'ice', 10);
@@ -153,24 +160,26 @@ export class View {
     const o = g.prev || p, x = o.x + (p.x - o.x) * a, y = o.y + (p.y - o.y) * a, h = this.h;
     h.position.set(x, y, 0); this.turn = (this.turn ?? 0) + ((p.face > 0 ? -0.42 : Math.PI + 0.42) - (this.turn ?? 0)) * Math.min(1, dt * 16); h.rotation.y = this.turn;
     h.visible = !(p.safe > 0 && !p.dead && Math.floor(this.t * 14) % 2); h.rotation.z = p.dead ? this.t * 7 : 0;
-    const rush = Math.abs(p.vx) > 7; this.step = (this.step ?? 0) + dt * (rush ? 25 : 17); if (rush && p.ground && playing && (this.dust = (this.dust ?? 0) - dt) <= 0) { this.dust = 0.11; this.burst(p.x - p.face * 0.4, p.y + 0.05, '#', 1); }
+    const rush = Math.abs(p.vx) > 7; this.step = (this.step ?? 0) + dt * (rush ? 25 : 17); if ((rush || (chara.trail && Math.abs(p.vx) > 3)) && p.ground && playing && (this.dust = (this.dust ?? 0) - dt) <= 0) { this.dust = chara.trail ? 0.07 : 0.11; this.trail(p.x, p.y, p.face); }
     const run = Math.min(1, Math.abs(p.vx) / 6), sw = Math.sin(this.step) * run * (p.ground ? 0.9 : 0); this.legs[0].rotation.z = p.ground ? sw : 0.6; this.legs[1].rotation.z = p.ground ? -sw : -0.5; this.arms[1].rotation.z = p.ground ? sw : 2.2;
     this.arms[0].rotation.z = p.act > 0 ? 2.5 - (0.16 - p.act) * 16 : p.ground ? 0.3 - sw * 0.5 : 0.8; this.hBody.position.y = p.ground ? Math.abs(Math.sin(this.step)) * 0.05 * run : 0; this.hBody.rotation.z = rush && p.ground ? -0.16 : 0;
     this.squash *= Math.exp(-dt * 11); const st = (p.ground ? 1 : 1 + Math.min(0.12, Math.abs(p.vy) * 0.01)) - this.squash; const wink = this.t % 3.4 < 0.11 ? 0.12 : 1; for (const q of this.eyes) q.scale.y = wink;
-    if (g.done && p.ground) { h.position.y += Math.abs(Math.sin(this.t * 8)) * 0.55; this.arms[0].rotation.z = this.arms[1].rotation.z = 2.7; } // ゴールしたら、よろこぶ
-    this.lamp.position.set(x + 0.4, y + 1.5, 2.2); this.hBody.scale.set(1 / st, st * PH / 0.99, 1);
+    this.lamp.position.set(x + 0.4, y + 1.5, 2.2); const me = this.me, bo = this.hBody; bo.scale.set(me.form[0] / st, me.form[1] * st * PH / 0.99, me.form[2]); bo.position.x = bo.rotation.x = bo.rotation.y = this.arms[0].rotation.x = this.arms[1].rotation.x = 0;
+    const how = this.how ??= {}; how.run = run; how.air = !p.ground; how.rush = rush; how.act = p.act > 0; if (this.demo && ((this.demo.t -= dt) < 0 || !this.near)) this.demo = null; const de = this.demo?.k;
+    if (this.near) { how.run = de === 'trail' ? 1 : 0; how.air = how.act = false; how.rush = this.t % 3 < 1.2; if (de === 'tool') this.arms[0].rotation.z = 1.2 + Math.sin(this.demo.t * 25) * 1.1; if (de === 'trail' && (this.dust = (this.dust ?? 0) - dt) <= 0) { this.dust = 0.06; this.trail(x, y, 1); } }
+    for (const f of me.spin) f(this.t, how); if ((g.done && p.ground && !this.near) || de === 'dance') this.dance(chara.dance, h); // ゴールしたら、おどる
     const live = new Set(g.foes); for (const [f, m] of this.foeM) if (!live.has(f)) { this.scene.remove(m); this.foeM.delete(f); }
     for (const f of g.foes) { let m = this.foeM.get(f); if (!m) { m = this.foe(f.kind, f); this.foeM.set(f, m); this.scene.add(m); } m.position.set(f.x, f.y, 0); const big = f.kind === 'b' ? 2.1 : 1; m.scale.set(big, big * (f.dead ? 0.22 : 1 + 0.05 * Math.sin(this.t * 9 + f.x)), big); if (f.fire) m.skin.emissive.setScalar(0).lerp(this.hot ??= new T.Color('#ff7a1c'), f.gun > 1.9 && !f.dead ? 0.45 + 0.35 * Math.sin(this.t * 24) : 0); if (m.gold) m.gold.forEach((q, j) => { q.visible = j < f.hp; }); m.rotation.y = f.vx < 0 ? -0.35 : 0.35; m.visible = f.y > -4 && !(f.safe > 0 && Math.floor(this.t * 14) % 2); if (m.wings) m.wings.forEach((q, j) => { q.rotation.z = (j ? 1 : -1) * Math.sin(this.t * 16) * 0.6; }); }
     for (const [k, q] of this.powM) { q.visible = g.powers.has(k); q.rotation.set(0.5, this.t * 2, 0); q.material.color.setHSL(this.t * 0.5 % 1, 0.8, 0.62); }
     g.movers.forEach((m, j) => { this.movM[j].position.x = m.px + (m.x - m.px) * a; });
-    if (p.power > 0 && (p.power > 1.5 || Math.floor(this.t * 8) % 2)) this.coat.color.setHSL(this.t * 1.5 % 1, 0.85, 0.6); else this.coat.color.set(color('coat'));
+    if (p.power > 0 && (p.power > 1.5 || Math.floor(this.t * 8) % 2)) me.glow.forEach((q, j) => { q.color.setHSL((this.t * 1.5 + j * 0.2) % 1, 0.85, 0.6); q.emissive.copy(q.color).multiplyScalar(0.45); }); else for (const q of me.glow) { if (me.rain) q.color.setHSL(this.t * 0.16 % 1, 0.75, 0.66).multiplyScalar(q.userData.v); else q.color.copy(q.userData.base); q.emissive.setScalar(0); }
     let ni = 0; for (const c of g.ices) if (!c.gone) { const w = c.t > 0 && !c.fall ? Math.sin(this.t * 60) * 0.05 : 0; this.iceM.setMatrixAt(ni++, M.makeTranslation(c.x + w, c.y + 0.5, 0)); } this.iceM.count = ni; this.iceM.instanceMatrix.needsUpdate = true;
     let nf = 0; const flame = (x, y, r) => { const w = 1 + 0.12 * Math.sin(this.t * 22 + x * 3); for (const [s, z, c] of [[1, 0, '#f0581f'], [0.66, 0.24, '#ffb03c'], [0.34, 0.44, '#fff3b8']]) if (nf < 60) { Q.setFromEuler(E.set(0, 0, this.t * 5 + x)); this.fireM.setMatrixAt(nf, M.compose(V.set(x, y, z * r), Q, S.set(r * s * w, r * s * w, r * s))); this.fireM.setColorAt(nf++, this.shade.set(c)); } };
     for (const f of g.fires) if (f.y > -1.2) { flame(f.x, f.y + 0.35, 0.74); flame(f.x, f.y - 0.3, 0.42); } for (const s of g.shots) flame(s.x, s.y + 0.22, 0.52); this.fireM.count = nf; this.fireM.instanceMatrix.needsUpdate = this.fireM.instanceColor.needsUpdate = true;
     for (const [k, q] of this.heartM) { q.visible = g.hearts.has(k); q.rotation.y = this.t * 2; }
     this.flash.forEach((m, j) => { const f = g.fuse[j]; m.visible = !!f && Math.floor(f.t * (f.t < 0.4 ? 16 : 8)) % 2 === 0; if (f) m.position.set(f.x + 0.5, f.y + 0.5, 0); });
     let i = 0; E.set(0, this.t * 2.2, 0); Q.setFromEuler(E); for (const k of g.gems) if (i < 80) this.gemM.setMatrixAt(i++, M.compose(V.set(k % g.W + 0.5, Math.floor(k / g.W) + 0.5 + 0.08 * Math.sin(this.t * 3 + k), 0), Q, S.set(1, 1.2, 1))); this.gemM.count = i; this.gemM.instanceMatrix.needsUpdate = true;
-    this.bit = this.bit.filter(b => (b.t -= dt) > 0); Q.identity(); this.col ??= new T.Color(); this.bit.forEach((b, j) => { b.vy -= 20 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; const s = Math.min(1, b.t * 4); this.bits.setMatrixAt(j, M.compose(V.set(b.x, b.y, b.z), Q, S.set(s, s, s))); this.bits.setColorAt(j, this.col.set(b.c)); }); this.bits.count = this.bit.length; this.bits.instanceMatrix.needsUpdate = true; this.bits.instanceColor.needsUpdate = true;
+    this.bit = this.bit.filter(b => (b.t -= dt) > 0); Q.identity(); this.col ??= new T.Color(); this.bit.forEach((b, j) => { b.vy -= (b.g ?? 20) * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; const s = Math.min(1, b.t * 4); this.bits.setMatrixAt(j, M.compose(V.set(b.x, b.y, b.z), Q, S.set(s, s, s))); this.bits.setColorAt(j, this.col.set(b.c)); }); this.bits.count = this.bit.length; this.bits.instanceMatrix.needsUpdate = true; this.bits.instanceColor.needsUpdate = true;
     const b = playing && !p.dead && g.breakAt(), u = playing && !p.dead && p.blocks > 0 && g.placeAt(); this.aim.visible = !!b; if (b) this.aim.position.set(b.x + 0.5, b.y + 0.5, 0); this.ghost.visible = !!u && p.ground; if (u) this.ghost.position.set(u.x + 0.5, u.y + 0.5, 0);
     this.flags.forEach((f, j) => { f.material.color.set(g.checks[j].on ? '#f2b71f' : '#9aa3b5'); f.rotation.y = 0.2 * Math.sin(this.t * 3); }); this.bell.rotation.z = g.done ? 0.5 * Math.sin(this.t * 9) : 0.04 * Math.sin(this.t * 1.5);
     const half = Math.tan(this.cam.fov * Math.PI / 360) * this.dist * this.cam.aspect, want = Math.max(half - 0.5, Math.min(g.W - half + 0.5, x + (p.face > 0 ? (rush ? 3.4 : 2.2) : rush ? -1.8 : -0.6))); this.cx += (want - this.cx) * Math.min(1, dt * 5); this.cx = Math.max(half - 0.5, Math.min(g.W - half + 0.5, this.cx)); this.shake = Math.max(0, this.shake - dt); const j = this.shake * (Math.random() - 0.5);
@@ -178,8 +187,8 @@ export class View {
     const cy = 5.6 - this.low + Math.max(0, y - 7) * 0.5; this.cy = (this.cy ?? cy) + (cy - (this.cy ?? cy)) * Math.min(1, dt * 4);
     this.cam.position.set(this.cx + j, this.cy + 2.6 + j, this.dist); this.cam.lookAt(this.cx + j, this.cy, 0); this.sun.target.position.set(this.cx, 4, 0); this.sun.position.set(this.cx - 9, 22, 15);
     if (this.near) { // キャラをえらぶ画面：主人公の近くへ。横長ならカードの左、たて長ならカードの上に見せる
-      const c = this.cam, tall = innerHeight > innerWidth, d = tall ? 9 : 6, vh = 2 * d * Math.tan(c.fov * Math.PI / 360), tx = x + (tall ? 0 : vh * c.aspect * 0.25), ty = y + 0.55 - (tall ? vh * 0.3 : 0);
-      h.visible = true; h.rotation.set(0, -0.75 + 0.5 * Math.sin(this.t * 1.2), 0); c.position.set(tx, ty + 0.5, d); c.lookAt(tx, ty, 0);
+      const c = this.cam, tall = innerHeight > innerWidth, d = tall ? 11 : 6, vh = 2 * d * Math.tan(c.fov * Math.PI / 360), tx = x + (tall ? 0 : vh * c.aspect * 0.25), ty = y + 0.55 - (tall ? vh * 0.3 : 0);
+      h.visible = true; h.rotation.set(0, this.look2 === 'back' && !this.demo ? 0.9 + 0.5 * Math.sin(this.t * 1.2) : -0.75 + 0.5 * Math.sin(this.t * 1.2), 0); c.position.set(tx, ty + 0.5, d); c.lookAt(tx, ty, 0);
     }
     this.deco.draw(dt, this.near ? x : this.cx, this.cy, half, this.dist); this.r.render(this.scene, this.cam);
   }
