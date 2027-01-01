@@ -43,7 +43,14 @@ for (const [no, C] of COURSES.entries()) {
 }
 { // でたらめに動かしても、かべにうまらないか
   let seed = 7, bad = 0, n = 0, far = 0; const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let r = 0; r < 42; r++) { const g = new Game(COURSES[r % 3].parts); let i = {}; if (r % 2) { g.checked = true; g.p.x = g.check.x; g.keep(); g.retry(); }
+  for (let r = 0; r < 14 * COURSES.length; r++) { const g = new Game(COURSES[(r >> 1) % COURSES.length].parts); let i = {}; if (r % 2) { g.checked = true; g.p.x = g.check.x; g.keep(); g.retry(); }
     for (let k = 0; k < 3600; k++) { if (k % 7 === 0) i = { right: R() < 0.6, left: R() < 0.25, jump: R() < 0.5, brk: R() < 0.3, put: R() < 0.3, dash: R() < 0.5 }; g.step(i); g.ev.length = 0; n++; if (inside(g)) bad++; if (!Number.isFinite(g.p.x + g.p.y)) throw new Error('こわれた'); } far = Math.max(far, g.p.x); }
   console.log(`でたらめ ${n}コマ：うまり${bad}`); if (bad) process.exitCode = 1;
+}
+{ // つらら：下で立ち止まると当たる。歩いて走りぬければ当たらない。また生える。氷は、土より長くすべる
+  const room = f => `..SSSSSSSSSSSSSSSSSSSS\n..........i...........\n${('.'.repeat(22) + '\n').repeat(4)}.P....................\n${f.repeat(22)}`;
+  const go = (f, n, inp) => { const g = new Game([room(f)]); let hp = 3, x0 = 0, back = false, fell = false; for (let k = 0; k < n; k++) { g.step(inp(g, k)); hp = Math.min(hp, g.p.hp); if (g.ices[0].gone) fell = true; else if (fell) back = true; if (k === 60) x0 = g.p.x; } return { hp, back, fell, slide: g.p.x - x0 }; };
+  const stand = go('#', 600, g => ({ right: g.p.x < 10.5 })), run = go('#', 150, () => ({ right: true })), soil = go('#', 200, (g, k) => ({ right: k < 60 })), ice = go('I', 200, (g, k) => ({ right: k < 60 }));
+  console.log(`つらら：止まると${stand.hp < 3 ? '当たる' : '当たらない'} 走ると${run.hp < 3 ? '当たる' : '当たらない'} また生える${stand.back} ／ すべる長さ 土${soil.slide.toFixed(1)} 氷${ice.slide.toFixed(1)}`);
+  if (stand.hp > 2 || run.hp < 3 || !stand.back || ice.slide < soil.slide * 2) process.exitCode = 1;
 }

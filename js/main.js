@@ -9,10 +9,11 @@ const touch = matchMedia('(pointer: coarse)').matches, held = { left: 0, right: 
 // ダッシュ：左右をすばやく2回おして、おしたまま。または Shift をおしながら
 const dash = { dir: '', last: '', at: -9999, shift: false };
 const press = k => { if (k !== 'left' && k !== 'right') return; const t = performance.now(); dash.dir = dash.last === k && t - dash.at < 300 ? k : ''; dash.last = k; dash.at = t; };
-let sects = [], no = 0;
+let sects = [], no = 0, stop = 0, slow = 0; const STOP = { stomp: 0.05, foe: 0.03, bosshit: 0.11, boom: 0.07, open: 0.16, hurt: 0.06 };
 const TIPS = [[[0, touch ? '◀ ▶ で歩いて、「ジャンプ」でとぶ' : '← → で歩く。スペースでジャンプ'], [1, '星入りブロックは、下から頭でたたこう。むらさきのモコは、ふめる'], [2, `とびこえられない土は「こわす」${touch ? '' : '（X）'}。ブロックがたまるよ`], [3, touch ? '◀ か ▶ をすばやく2回おして、そのままおしていると、ダッシュ！' : '→ をすばやく2回おして、そのままおしていると、ダッシュ！（Shift でも）'], [4, `広い穴は「おく」${touch ? '' : '（C）'}で橋を作ろう。おしたまま歩くと早い`], [6, '石はこわせない。とんでいる時に「おく」と、足の下に足場ができる'], [7, 'とげとげのモコは、ふめない。とびこえるか、ブロックで止めよう'], [8, 'にじブロックをとると、しばらく むてき！ 走りぬけよう'], [9, 'ブロックが足りない時は、土をほって集めよう']],
   [[0, 'バネをふむと、高くとべる'], [1, 'ダッシュしながらジャンプすると、遠くへとべる'], [2, `ばくだんを「こわす」${touch ? '' : '（X）'}と、火がつく。はなれよう。ひび石もこわれる`], [3, 'すな色の床は、のるとくずれる。止まらずに走ろう'], [5, '「パタ」はふめる。ジャンプをおしたままふむと、高くはねる'], [6, 'ばくだんは、下から頭でたたいても火がつく'], [7, '動く床が来たら、とびのろう']],
-  [[0, 'いよいよ、さいごのコース！'], [1, 'くずれる床から、くずれる床へとぼう'], [3, 'バネのいきおいで、大きな穴をこえよう'], [6, 'トゲの上にも、ブロックを置けるよ'], [10, 'ボスだ！ 頭を3回ふむと、とびらが開く']]];
+  [[0, 'くずれる島が続くよ。下は、雲の海だ'], [1, 'くずれる床から、くずれる床へとぼう'], [3, 'バネのいきおいで、大きな穴をこえよう'], [6, 'トゲの上にも、ブロックを置けるよ'], [10, 'ボスだ！ 頭を3回ふむと、とびらが開く']],
+  [[0, 'いよいよ、さいごの山！ 足もとに気をつけて'], [1, '氷の上は、つるつるすべる。早めに止まろう'], [2, 'つららは、近づくとふるえて落ちてくる。止まらずに走ろう'], [3, '氷のはしから、思いきってとぼう'], [8, '動く床が来たら、とびのろう'], [11, '氷の上のボスだ！ すべりすぎに注意して、3回ふもう']]];
 // 記録：コースごとに、早さ（t）とメダル3つ（m＝ゴール・星ぜんぶ・ミスなし）。前の版の記録も引きつぐ
 const rec = (() => { let a; try { a = JSON.parse(localStorage.getItem('blockjump-save')); } catch { /* こわれていたら、新しく作る */ } if (!Array.isArray(a)) a = []; const b = Number(localStorage.getItem('blockjump-best')); a = COURSES.map((_, i) => ({ t: Number(a[i]?.t) || (i ? 0 : b || 0), m: [0, 1, 2].map(k => (a[i]?.m?.[k] ? 1 : 0)) })); if (a[0].t) a[0].m[0] = 1; return a; })();
 const open = i => !i || rec[i - 1].m[0], medals = m => `<span class="medals">${m.map(v => `<i class="${v ? '' : 'off'}"></i>`).join('')}</span>`;
@@ -20,9 +21,9 @@ const HOW = [[touch ? '◀ ▶' : '← →', '歩く'], ['ダッシュ', touch ?
 let from = 'title', reg = null, last = 0, acc = 0, tipOff = 0, frames = 0, fT = 0; const seen = new Set();
 
 function load(i) { no = i; W.no = i; const C = COURSES[i]; W.g = new Game(C.parts); sects = build(C.parts).sects; view.setup(W.g, C.look); }
-function start(i = no) { load(i); seen.clear(); tipOff = 0; sound.bgm('', true); show('play'); }
+function start(i = no) { load(i); seen.clear(); tipOff = 0; sound.bgm('', true); show('play'); const q = $('#intro'); q.innerHTML = `<small>コース${i + 1}</small>${COURSES[i].name}`; q.hidden = false; for (const e of [q, $('#wipe')]) { e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); } }
 function show(mode) {
-  W.mode = mode; if (mode !== 'play') sound.halt(); view.near = mode === 'chara'; $('#card').classList.toggle('side-by', view.near); const play = mode === 'play'; $('#hud').hidden = mode === 'title' || mode === 'chara' || (mode === 'how' && from === 'title'); $('#pad').hidden = !play || !touch; if (!play) { $('#tip').hidden = true; tipOff = 0; for (const k in held) held[k] = 0; document.querySelectorAll('#pad .on').forEach(b => b.classList.remove('on')); }
+  view.tour = mode === 'title'; if (mode !== 'play') $('#intro').hidden = true; W.mode = mode; if (mode !== 'play') sound.halt(); view.near = mode === 'chara'; $('#card').classList.toggle('side-by', view.near); const play = mode === 'play'; $('#hud').hidden = mode === 'title' || mode === 'chara' || (mode === 'how' && from === 'title'); $('#pad').hidden = !play || !touch; if (!play) { $('#tip').hidden = true; tipOff = 0; for (const k in held) held[k] = 0; document.querySelectorAll('#pad .on').forEach(b => b.classList.remove('on')); }
   const g = W.g, btn = (id, t, m) => `<button data-do="${id}"${m ? ' class="main"' : ''}>${t}</button>`;
   const un = rec.findIndex((q, i) => open(i) && !q.m[0]), next = un < 0 ? no : un;
   $('#card').innerHTML = mode === 'title' ? `<div class="box"><h1>マリクラブラフト</h1><p>ブロックをこわして集めて、置いて道を作ろう。鐘までたどりつけばゴール。</p>${W.newer ? btn('renew', '新しい版にする', 1) : ''}${COURSES.map((C, i) => `<button data-do="c${i}" class="course${i === next && !W.newer ? ' main' : ''}"${open(i) ? '' : ' disabled'}><span>${i + 1}　${C.name}</span>${open(i) ? `<small>${rec[i].t ? rec[i].t.toFixed(1) + '秒' : ''}</small>${medals(rec[i].m)}` : `<small>${i}をゴールすると開く</small>`}</button>`).join('')}<div class="pair">${btn('how', 'あそびかた')}${btn('chara', 'キャラをかえる')}</div>${W.install ? btn('install', 'ホーム画面にアプリとして入れる') : ''}<p class="ver">版：${VERSION}</p></div>`
@@ -58,10 +59,10 @@ function hud(g) {
 W.tick = (dt, input) => { // input は、動作確認で自動そうじゅうする時だけ使う
   const g = W.g;
   if (W.mode === 'play' || (W.mode === 'end' && g.done)) {
-    acc = Math.min(acc + dt, 0.1);
+    if (stop > 0) stop -= dt; else acc = Math.min(acc + dt, 0.1); // ふんだ時などは、ほんの一瞬止めて、手ごたえを出す
     while (acc >= DT) {
       acc -= DT; g.prev = { x: g.p.x, y: g.p.y }; const i = {}; for (const k in held) { i[k] = held[k] > 0 || !!tap[k]; tap[k] = 0; } if (dash.dir && !i[dash.dir]) dash.dir = ''; i.dash = dash.shift || !!dash.dir; g.step(input ? input(g) : i);
-      for (const e of g.ev.splice(0)) { view.event(e); sound.play(e); if (e.t === 'retry') g.prev = null; if (e.t === 'no' && e.empty) { text('#tip', 'ブロックがない。土や木ばこをこわして集めよう'); $('#tip').hidden = false; tipOff = g.time + 3; } if (e.t === 'check') { text('#tip', '中間に着いた。次からは、ここからやり直せるよ'); $('#tip').hidden = false; tipOff = g.time + 4; } }
+      for (const e of g.ev.splice(0)) { view.event(e); sound.play(e); stop = Math.max(stop, STOP[e.t] || 0); if (e.t === 'retry') g.prev = null; if (e.t === 'no' && e.empty) { text('#tip', 'ブロックがない。土や木ばこをこわして集めよう'); $('#tip').hidden = false; tipOff = g.time + 3; } if (e.t === 'check') { text('#tip', '中間に着いた。次からは、ここからやり直せるよ'); $('#tip').hidden = false; tipOff = g.time + 4; } }
       if (W.mode === 'play' && g.done && g.after > 1.6) { const q = rec[no]; W.before = q.t; W.fresh = !q.t || g.time < q.t; if (W.fresh) q.t = g.time; W.won = [1, g.got >= g.total ? 1 : 0, g.miss ? 0 : 1]; q.m = q.m.map((v, k) => v || W.won[k]); try { localStorage.setItem('blockjump-save', JSON.stringify(rec)); } catch { /* 残せなくても遊べる */ } show('end'); }
     }
     const boss = g.foes.find(f => f.kind === 'b' && !f.dead); sound.bgm(W.mode !== 'play' || g.done ? '' : boss && boss.x - g.p.x < 13 ? 'boss' : COURSES[no].bgm);
@@ -69,7 +70,7 @@ W.tick = (dt, input) => { // input は、動作確認で自動そうじゅうす
   }
   view.draw(W.mode === 'play' ? acc / DT : 1, dt, W.mode === 'play' && !g.done);
 };
-function loop(t) { const dt = Math.min(0.1, (t - last) / 1000 || 0); last = t; frames++; if (t - fT > 1000) { W.fps = Math.round(frames * 1000 / (t - fT)); frames = 0; fT = t; } W.tick(dt, W.auto); requestAnimationFrame(loop); }
+function loop(t) { const dt = Math.min(0.1, (t - last) / 1000 || 0); last = t; frames++; if (t - fT > 1000) { W.fps = Math.round(frames * 1000 / (t - fT)); frames = 0; fT = t; if (W.mode === 'play' && !document.hidden) { slow = W.fps < 42 && W.fps > 10 ? slow + 1 : 0; if (slow > 3 && (view.lite || 0) < 2) { slow = 0; view.lighter(); } } } W.tick(dt, W.auto); requestAnimationFrame(loop); }
 function title() { load(no); show('title'); reg?.update().catch(() => {}); } // タイトルにもどるたびに、新しい版がないか見る
 title(); requestAnimationFrame(loop);
 

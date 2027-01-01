@@ -56,6 +56,7 @@ export const sound = {
       case 'fuse': return [1.3, 1.3, 1.6].forEach((r, k) => this.hit('put', 0.7, r, k * 0.33, 1));
       case 'boom': return this.hit('boom', 1);
       case 'crumble': return this.hit('break', 0.6, 0.75);
+      case 'ice': return this.hit('break', 0.7, 1.9);
       case 'swing': return this.thud(3000, 0.05, 0.12);
       case 'bump': return this.hit('put', 0.7, 0.7);
       case 'land': return this.hit('put', 0.3, 0.55);
